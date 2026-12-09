@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Registro</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📒</text></svg>">
+<style>
+:root{--bg:#f6f6f4;--card:#fff;--tx:#1c1c1a;--mu:#76766f;--bd:#dcdcd6;--ac:#2f5d8a;--ac2:#e6eef6}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1b1a;--card:#262625;--tx:#ecece8;--mu:#99998f;--bd:#3c3c39;--ac:#7fb0e0;--ac2:#2a3947}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:14px -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;background:var(--bg);color:var(--tx);display:flex}
+aside{width:230px;border-right:1px solid var(--bd);padding:14px;display:flex;flex-direction:column;gap:6px;overflow:auto}
+main{flex:1;padding:18px 24px;overflow:auto}
+h1{font-size:13px;color:var(--mu);margin:0 0 6px;text-transform:uppercase;letter-spacing:.05em}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:5px 8px}
+button{cursor:pointer}button:hover{border-color:var(--ac)}
+.cls{text-align:left;border:0;background:none;padding:7px 9px}
+.cls.on{background:var(--ac2);color:var(--ac);font-weight:600}
+.tabs{display:flex;gap:4px;margin:10px 0 14px;border-bottom:1px solid var(--bd)}
+.tab{border:0;background:none;border-radius:6px 6px 0 0;padding:7px 14px}
+.tab.on{border-bottom:2px solid var(--ac);color:var(--ac);font-weight:600}
+.tab:disabled{color:var(--mu);cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+.row label{display:flex;flex-direction:column;font-size:12px;color:var(--mu);gap:3px}
+.row input{width:90px}.row input.w{width:150px}
+table{border-collapse:collapse;background:var(--card);border:1px solid var(--bd);border-radius:8px}
+th,td{padding:6px 12px;border-bottom:1px solid var(--bd);text-align:left}
+th{font-size:12px;color:var(--mu)}
+td.v{font-weight:600;font-variant-numeric:tabular-nums;color:var(--ac)}
+td input{width:90px}
+.mu{color:var(--mu)}.sp{flex:1}
+.x{border:0;background:none;color:var(--mu);padding:2px 6px}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Classi</h1>
+  <div id="classes"></div>
+  <button id="addClass">+ Nuova classe</button>
+  <div class="sp"></div>
+  <button id="exp">Salva backup</button>
+  <button id="imp">Ripristina backup</button>
+  <input type="file" id="file" accept=".json" hidden>
+</aside>
+<main id="main"></main>
+
+<script>
+const KEY="registro-v1";
+let S={classes:[],cur:null,test:null};
+try{const r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const uid=()=>Math.random().toString(36).slice(2,9);
+const $=id=>document.getElementById(id);
+const cls=()=>S.classes.find(c=>c.id===S.cur);
+const tst=()=>{const c=cls();return c&&c.tests.find(t=>t.id===S.test)};
+const num=v=>{const n=parseFloat(String(v).replace(",","."));return isNaN(n)?null:n};
+const fmt=n=>n.toFixed(2).replace(".",",");
+const esc=s=>String(s).replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+
+// voto: retta (pmin,vmin)->(psuf,6), poi (psuf,6)->(pmax,vmax); arrotondato al quarto
+function voto(t,p){
+  if(p===null)return null;
+  const {pmin,psuf,pmax,vmin,vmax}=t;
+  if([pmin,psuf,pmax,vmin,vmax].some(x=>x===null||isNaN(x)))return null;
+  p=Math.min(Math.max(p,pmin),pmax);
+  let v;
+  if(p<=psuf)v=psuf===pmin?6:vmin+(6-vmin)*(p-pmin)/(psuf-pmin);
+  else v=pmax===psuf?6:6+(vmax-6)*(p-psuf)/(pmax-psuf);
+  return Math.round(v*4)/4;
+}
+
+function render(){
+  save();
+  $("classes").innerHTML=S.classes.map(c=>`<button class="cls ${c.id===S.cur?"on":""}" data-c="${c.id}">${esc(c.name)}</button>`).join("");
+  const c=cls(),m=$("main");
+  if(!c){m.innerHTML=`<p class="mu">Crea una classe per iniziare.</p>`;return}
+  const t=tst();
+  let h=`<div class="row"><h2 style="margin:0">${esc(c.name)}</h2>
+    <button id="ren">Rinomina</button><button id="del">Elimina classe</button></div>
+    <div class="tabs"><button class="tab on">Scritte</button><button class="tab" disabled>Orali</button><button class="tab" disabled>Riepilogo</button></div>
+    <div class="row"><label>Verifica<select id="selT" class="w">${c.tests.map(x=>`<option value="${x.id}" ${x.id===S.test?"selected":""}>${esc(x.date||"senza data")} · ${esc(x.title||"Verifica")}</option>`).join("")}</select></label>
+    <button id="addT">+ Nuova verifica</button>${t?`<button id="delT">Elimina verifica</button>`:""}</div>`;
+  if(t){
+    const f=(k,l,cl="")=>`<label>${l}<input data-k="${k}" class="${cl}" value="${t[k]===null||t[k]===undefined?"":String(t[k]).replace(".",",")}"></label>`;
+    h+=`<div class="row">
+      <label>Titolo<input data-k="title" class="w" value="${esc(t.title)}"></label>
+      <label>Data<input data-k="date" type="date" class="w" value="${esc(t.date)}"></label>
+      ${f("weight","Peso")}${f("vmax","Voto max")}${f("vmin","Voto min")}${f("pmin","Punteggio min")}${f("psuf","Punteggio sufficienza")}${f("pmax","Punteggio max")}</div>`;
+    const st=[...c.students].sort((a,b)=>a.name.localeCompare(b.name,"it"));
+    h+=`<table><tr><th>Cognome e nome</th><th>Punteggio</th><th>Voto previsto</th><th></th></tr>`+
+      st.map(s=>{const p=num(t.scores[s.id]??"");const v=voto(t,p);
+        return `<tr><td>${esc(s.name)}</td><td><input data-s="${s.id}" value="${t.scores[s.id]??""}"></td><td class="v" id="v-${s.id}">${v===null?"":fmt(v)}</td><td><button class="x" data-rm="${s.id}" title="Rimuovi studente">✕</button></td></tr>`}).join("")+
+      `</table>`;
+  }
+  h+=`<div class="row" style="margin-top:14px"><label>Aggiungi studenti (uno per riga: Cognome Nome)<textarea id="newS" rows="3" style="width:300px"></textarea></label><button id="addS">Aggiungi</button></div>`;
+  m.innerHTML=h;
+}
+
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.c){S.cur=b.dataset.c;const c=cls();S.test=c.tests.length?c.tests[c.tests.length-1].id:null;render()}
+  else if(b.id==="addClass"){const n=prompt("Nome della classe (es. 3A):");if(n&&n.trim()){const c={id:uid(),name:n.trim(),students:[],tests:[]};S.classes.push(c);S.cur=c.id;S.test=null;render()}}
+  else if(b.id==="ren"){const n=prompt("Nuovo nome:",cls().name);if(n&&n.trim()){cls().name=n.trim();render()}}
+  else if(b.id==="del"){if(confirm("Eliminare la classe e tutti i suoi dati?")){S.classes=S.classes.filter(c=>c.id!==S.cur);S.cur=S.classes[0]?.id||null;S.test=null;render()}}
+  else if(b.id==="addT"){const t={id:uid(),title:"",date:new Date().toISOString().slice(0,10),weight:1,vmax:10,vmin:2,pmin:0,psuf:60,pmax:100,scores:{}};cls().tests.push(t);S.test=t.id;render()}
+  else if(b.id==="delT"){if(confirm("Eliminare questa verifica?")){const c=cls();c.tests=c.tests.filter(t=>t.id!==S.test);S.test=c.tests[c.tests.length-1]?.id||null;render()}}
+  else if(b.id==="addS"){const l=$("newS").value.split("\n").map(x=>x.trim()).filter(Boolean);l.forEach(n=>cls().students.push({id:uid(),name:n}));render()}
+  else if(b.dataset.rm){if(confirm("Rimuovere lo studente da tutta la classe?")){const c=cls();c.students=c.students.filter(s=>s.id!==b.dataset.rm);render()}}
+  else if(b.id==="exp"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"}));a.download="registro-backup-"+new Date().toISOString().slice(0,10)+".json";a.click()}
+  else if(b.id==="imp"){$("file").click()}
+});
+document.addEventListener("change",e=>{
+  const el=e.target;
+  if(el.id==="selT"){S.test=el.value;render()}
+  else if(el.id==="file"){const f=el.files[0];if(!f)return;f.text().then(x=>{try{const d=JSON.parse(x);if(!Array.isArray(d.classes))throw 0;if(confirm("Sostituire i dati attuali con il backup?")){S=d;render()}}catch(_){alert("File non valido")}});el.value=""}
+});
+document.addEventListener("input",e=>{
+  const el=e.target,t=tst();if(!t)return;
+  if(el.dataset.k){const k=el.dataset.k;t[k]=["title","date"].includes(k)?el.value:num(el.value);save();
+    if(!["title","date"].includes(k)){const c=cls();c.students.forEach(s=>{const v=voto(t,num(t.scores[s.id]??""));const cell=$("v-"+s.id);if(cell)cell.textContent=v===null?"":fmt(v)})}}
+  else if(el.dataset.s){t.scores[el.dataset.s]=el.value;save();const v=voto(t,num(el.value));$("v-"+el.dataset.s).textContent=v===null?"":fmt(v)}
+});
+if(!S.cur&&S.classes.length)S.cur=S.classes[0].id;
+if(cls()&&!S.test&&cls().tests.length)S.test=cls().tests[cls().tests.length-1].id;
+render();
+</script>
+</body>
+</html>
