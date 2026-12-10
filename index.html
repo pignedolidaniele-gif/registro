@@ -39,6 +39,8 @@ td input{width:90px}
 .dsa{font-size:11px;background:var(--ac2);color:var(--ac);border-radius:4px;padding:1px 6px;margin-left:6px;font-weight:600}
 #cm{position:fixed;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:4px;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:9}
 #cm button{border:0;background:none;display:block}
+::placeholder{color:#9a9a92;opacity:.75}
+td input.sm{width:70px}
 </style>
 </head>
 <body>
@@ -58,6 +60,7 @@ const KEY="registro-v1";
 let S={classes:[],cur:null,test:null};
 try{const r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+let adding=false;
 const uid=()=>Math.random().toString(36).slice(2,9);
 const $=id=>document.getElementById(id);
 const cls=()=>S.classes.find(c=>c.id===S.cur);
@@ -78,7 +81,10 @@ function voto(t,p){
   return Math.round(v*4)/4;
 }
 
-const votoS=(t,s)=>voto(s.dsa?{...t,psuf:t.dsaPsuf,pmax:t.dsaPmax}:t,num(t.scores[s.id]??""));
+const dvf=v=>v==null?"":String(v).replace(".",",");
+const dp=(t,s)=>{const o=(t.dsaP&&t.dsaP[s.id])||{};return {psuf:o.psuf??t.psuf,pmax:o.pmax??t.pmax}};
+const votoS=(t,s)=>voto(s.dsa?{...t,...dp(t,s)}:t,num(t.scores[s.id]??""));
+const refresh=()=>{const t=tst(),c=cls();if(!t||!c)return;c.students.forEach(s=>{const v=votoS(t,s);const cell=$("v-"+s.id);if(cell)cell.textContent=v===null?"":fmt(v)})};
 
 function render(){
   save();
@@ -99,25 +105,25 @@ function render(){
       ${f("weight","Peso")}${f("vmax","Voto max")}${f("vmin","Voto min")}${f("pmin","Punteggio min")}${f("psuf","Punteggio sufficienza")}${f("pmax","Punteggio max")}</div>`;
     const st=[...c.students].sort((a,b)=>a.name.localeCompare(b.name,"it"));
     const hasD=c.students.some(s=>s.dsa);
-    const dv=k=>t[k]===null||t[k]===undefined?"":String(t[k]).replace(".",",");
-    h+=`<div class="wrap"><table><tr><th>Cognome e nome</th><th>Punteggio</th><th>Voto previsto</th><th></th></tr>`+
-      st.map(s=>{const v=votoS(t,s);
-        return `<tr data-sid="${s.id}"><td>${esc(s.name)}${s.dsa?'<span class="dsa">DSA</span>':""}</td><td><input data-s="${s.id}" value="${t.scores[s.id]??""}"></td><td class="v" id="v-${s.id}">${v===null?"":fmt(v)}</td><td><button class="x" data-rm="${s.id}" title="Rimuovi studente">✕</button></td></tr>`}).join("")+
-      `</table>`+(hasD?`<div class="side"><b>Parametri DSA</b><label>Punteggio sufficienza<input data-k="dsaPsuf" placeholder="${dv("psuf")}" value="${dv("dsaPsuf")}"></label><label>Punteggio max<input data-k="dsaPmax" placeholder="${dv("pmax")}" value="${dv("dsaPmax")}"></label><span class="mu">Valgono solo per gli studenti DSA. Gli altri parametri restano quelli della verifica.</span></div>`:"")+`</div><p class="mu">Tasto destro sul nome di uno studente per segnarlo come DSA.</p>`;
+    h+=`<table><tr><th>Cognome e nome</th><th>Punteggio</th><th>Voto previsto</th>`+(hasD?`<th>Pt sufficienza</th><th>Pt max</th>`:"")+`<th></th></tr>`+
+      st.map(s=>{const v=votoS(t,s),d=dp(t,s);
+        const dc=hasD?(s.dsa?`<td><input class="sm" data-d="psuf" data-sid="${s.id}" value="${dvf(d.psuf)}"></td><td><input class="sm" data-d="pmax" data-sid="${s.id}" value="${dvf(d.pmax)}"></td>`:`<td></td><td></td>`):"";
+        return `<tr data-sid="${s.id}"><td>${esc(s.name)}${s.dsa?'<span class="dsa">DSA</span>':""}</td><td><input data-s="${s.id}" value="${t.scores[s.id]??""}"></td><td class="v" id="v-${s.id}">${v===null?"":fmt(v)}</td>${dc}<td><button class="x" data-rm="${s.id}" title="Rimuovi studente">✕</button></td></tr>`}).join("")+
+      `</table>`;
   }
-  h+=`<div class="row" style="margin-top:14px"><label>Aggiungi studenti (uno per riga: Cognome Nome)<textarea id="newS" rows="3" style="width:300px"></textarea></label><button id="addS">Aggiungi</button></div>`;
-  m.innerHTML=h;
+  h+=`<div class="row" style="margin-top:12px"><button id="addS" title="Aggiungi studente">${adding?"✕":"+"}</button>`+(adding?`<input id="newS" class="w" placeholder="Cognome e Nome" autocomplete="off">`:"")+`</div>`;
+  m.innerHTML=h;if(adding){const i=$("newS");if(i)i.focus()}
 }
 
 document.addEventListener("click",e=>{
   const cm=$("cm");if(cm&&!e.target.closest("#cm"))cm.remove();const b=e.target.closest("button");if(!b)return;
-  if(b.dataset.c){S.cur=b.dataset.c;const c=cls();S.test=c.tests.length?c.tests[c.tests.length-1].id:null;render()}
+  if(b.dataset.c){adding=false;S.cur=b.dataset.c;const c=cls();S.test=c.tests.length?c.tests[c.tests.length-1].id:null;render()}
   else if(b.id==="addClass"){const n=prompt("Nome della classe (es. 3A):");if(n&&n.trim()){const c={id:uid(),name:n.trim(),students:[],tests:[]};S.classes.push(c);S.cur=c.id;S.test=null;render()}}
   else if(b.id==="ren"){const n=prompt("Nuovo nome:",cls().name);if(n&&n.trim()){cls().name=n.trim();render()}}
   else if(b.id==="del"){if(confirm("Eliminare la classe e tutti i suoi dati?")){S.classes=S.classes.filter(c=>c.id!==S.cur);S.cur=S.classes[0]?.id||null;S.test=null;render()}}
   else if(b.id==="addT"){const t={id:uid(),title:"",date:new Date().toISOString().slice(0,10),weight:1,vmax:10,vmin:2,pmin:0,psuf:60,pmax:100,scores:{}};cls().tests.push(t);S.test=t.id;render()}
   else if(b.id==="delT"){if(confirm("Eliminare questa verifica?")){const c=cls();c.tests=c.tests.filter(t=>t.id!==S.test);S.test=c.tests[c.tests.length-1]?.id||null;render()}}
-  else if(b.id==="addS"){const l=$("newS").value.split("\n").map(x=>x.trim()).filter(Boolean);l.forEach(n=>cls().students.push({id:uid(),name:n}));render()}
+  else if(b.id==="addS"){adding=!adding;render()}
   else if(b.dataset.rm){if(confirm("Rimuovere lo studente da tutta la classe?")){const c=cls();c.students=c.students.filter(s=>s.id!==b.dataset.rm);render()}}
   else if(b.dataset.dsa){const st=cls().students.find(x=>x.id===b.dataset.dsa);st.dsa=!st.dsa;render()}
   else if(b.id==="exp"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"}));a.download="registro-backup-"+new Date().toISOString().slice(0,10)+".json";a.click()}
@@ -130,9 +136,15 @@ document.addEventListener("change",e=>{
 });
 document.addEventListener("input",e=>{
   const el=e.target,t=tst();if(!t)return;
-  if(el.dataset.k){const k=el.dataset.k;t[k]=["title","date"].includes(k)?el.value:num(el.value);save();
-    if(!["title","date"].includes(k)){const c=cls();c.students.forEach(s=>{const v=votoS(t,s);const cell=$("v-"+s.id);if(cell)cell.textContent=v===null?"":fmt(v)})}}
-  else if(el.dataset.s){t.scores[el.dataset.s]=el.value;save();const v=votoS(t,cls().students.find(x=>x.id===el.dataset.s));$("v-"+el.dataset.s).textContent=v===null?"":fmt(v)}
+  if(el.dataset.k){const k=el.dataset.k,txt=["title","date"].includes(k);t[k]=txt?el.value:num(el.value);save();
+    if(!txt){refresh();cls().students.filter(s=>s.dsa).forEach(s=>{const o=(t.dsaP&&t.dsaP[s.id])||{};["psuf","pmax"].forEach(q=>{const i=document.querySelector(`input[data-d="${q}"][data-sid="${s.id}"]`);if(i&&o[q]==null)i.value=dvf(t[q])})})}}
+  else if(el.dataset.d){t.dsaP=t.dsaP||{};const o=t.dsaP[el.dataset.sid]=t.dsaP[el.dataset.sid]||{};o[el.dataset.d]=num(el.value);save();refresh()}
+  else if(el.dataset.s){t.scores[el.dataset.s]=el.value;save();refresh()}
+});
+document.addEventListener("keydown",e=>{
+  if(e.target.id!=="newS")return;
+  if(e.key==="Enter"){const n=e.target.value.trim();if(n)cls().students.push({id:uid(),name:n});render()}
+  else if(e.key==="Escape"){adding=false;render()}
 });
 document.addEventListener("contextmenu",e=>{
   const old=$("cm");if(old)old.remove();
@@ -143,6 +155,7 @@ document.addEventListener("contextmenu",e=>{
   m.innerHTML=`<button data-dsa="${st.id}">${st.dsa?"Togli DSA":"Segna come DSA"}</button>`;
   document.body.appendChild(m);
 });
+S.classes.forEach(c=>c.tests.forEach(t=>{if(t.dsaPsuf!=null||t.dsaPmax!=null){t.dsaP=t.dsaP||{};c.students.filter(s=>s.dsa).forEach(s=>{t.dsaP[s.id]={psuf:t.dsaPsuf,pmax:t.dsaPmax}})}delete t.dsaPsuf;delete t.dsaPmax}));
 if(!S.cur&&S.classes.length)S.cur=S.classes[0].id;
 if(cls()&&!S.test&&cls().tests.length)S.test=cls().tests[cls().tests.length-1].id;
 render();
