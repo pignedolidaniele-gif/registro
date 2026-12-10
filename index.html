@@ -86,15 +86,27 @@ const dp=(t,s)=>{const o=(t.dsaP&&t.dsaP[s.id])||{};return {psuf:o.psuf??t.psuf,
 const votoS=(t,s)=>voto(s.dsa?{...t,...dp(t,s)}:t,num(t.scores[s.id]??""));
 const refresh=()=>{const t=tst(),c=cls();if(!t||!c)return;c.students.forEach(s=>{const v=votoS(t,s);const cell=$("v-"+s.id);if(cell)cell.textContent=v===null?"":fmt(v)})};
 
+const tabsH=a=>`<div class="tabs"><button class="tab ${a==="scritte"?"on":""}" data-tab="scritte">Scritte</button><button class="tab ${a==="orali"?"on":""}" data-tab="orali">Orali</button><button class="tab" disabled>Riepilogo</button></div>`;
+
 function render(){
   save();
   $("classes").innerHTML=S.classes.map(c=>`<button class="cls ${c.id===S.cur?"on":""}" data-c="${c.id}">${esc(c.name)}</button>`).join("");
   const c=cls(),m=$("main");
   if(!c){m.innerHTML=`<p class="mu">Crea una classe per iniziare.</p>`;return}
   const t=tst();
+  if(S.tab==="orali"){
+    const o=c.orali=c.orali||[];
+    const st=[...c.students].sort((a,b)=>a.name.localeCompare(b.name,"it"));
+    const rows=[...o].sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+    const D=(k,r,cl="")=>`<input class="${cl}" data-o="${k}" data-oid="${r.id}" value="${k==="voto"?(r.voto==null?"":fmt(r.voto)):esc(dvf(r[k])||"")}">`;
+    m.innerHTML=`<div class="row"><h2 style="margin:0">${esc(c.name)}</h2><button id="ren">Rinomina</button><button id="del">Elimina classe</button></div>`+tabsH("orali")+
+      `<div class="row"><button id="addO">+ Nuova valutazione</button>${st.length?"":'<span class="mu">Aggiungi prima gli studenti dalla scheda Scritte.</span>'}</div>`+
+      (rows.length?`<table><tr><th>Data</th><th>Studente</th><th>Voto</th><th>Peso</th><th>Nota</th><th></th></tr>`+rows.map(r=>`<tr><td><input type="date" class="w" data-o="date" data-oid="${r.id}" value="${esc(r.date||"")}"></td><td><select data-o="sid" data-oid="${r.id}"><option value="">Studente</option>${st.map(x=>`<option value="${x.id}" ${x.id===r.sid?"selected":""}>${esc(x.name)}</option>`).join("")}</select></td><td>${D("voto",r,"sm")}</td><td>${D("peso",r,"sm")}</td><td>${D("nota",r,"w")}</td><td><button class="x" data-rmo="${r.id}" title="Elimina">✕</button></td></tr>`).join("")+`</table>`:`<p class="mu">Nessuna valutazione orale.</p>`);
+    return;
+  }
   let h=`<div class="row"><h2 style="margin:0">${esc(c.name)}</h2>
     <button id="ren">Rinomina</button><button id="del">Elimina classe</button></div>
-    <div class="tabs"><button class="tab on">Scritte</button><button class="tab" disabled>Orali</button><button class="tab" disabled>Riepilogo</button></div>
+    ${tabsH("scritte")}
     <div class="row"><label>Verifica<select id="selT" class="w">${c.tests.map(x=>`<option value="${x.id}" ${x.id===S.test?"selected":""}>${esc(x.date||"senza data")} · ${esc(x.title||"Verifica")}</option>`).join("")}</select></label>
     <button id="addT">+ Nuova verifica</button>${t?`<button id="delT">Elimina verifica</button>`:""}</div>`;
   if(t){
@@ -124,17 +136,22 @@ document.addEventListener("click",e=>{
   else if(b.id==="addT"){const t={id:uid(),title:"",date:new Date().toISOString().slice(0,10),weight:1,vmax:10,vmin:2,pmin:0,psuf:60,pmax:100,scores:{}};cls().tests.push(t);S.test=t.id;render()}
   else if(b.id==="delT"){if(confirm("Eliminare questa verifica?")){const c=cls();c.tests=c.tests.filter(t=>t.id!==S.test);S.test=c.tests[c.tests.length-1]?.id||null;render()}}
   else if(b.id==="addS"){adding=!adding;render()}
-  else if(b.dataset.rm){if(confirm("Rimuovere lo studente da tutta la classe?")){const c=cls();c.students=c.students.filter(s=>s.id!==b.dataset.rm);render()}}
+  else if(b.dataset.rm){if(confirm("Rimuovere lo studente da tutta la classe?")){const c=cls();c.students=c.students.filter(s=>s.id!==b.dataset.rm);c.orali=(c.orali||[]).filter(r=>r.sid!==b.dataset.rm);render()}}
   else if(b.dataset.dsa){const st=cls().students.find(x=>x.id===b.dataset.dsa);st.dsa=!st.dsa;render()}
+  else if(b.dataset.tab){S.tab=b.dataset.tab;adding=false;render()}
+  else if(b.id==="addO"){const c=cls();c.orali=c.orali||[];c.orali.push({id:uid(),sid:"",date:new Date().toISOString().slice(0,10),voto:null,peso:1,nota:""});render()}
+  else if(b.dataset.rmo){const c=cls();c.orali=(c.orali||[]).filter(r=>r.id!==b.dataset.rmo);render()}
   else if(b.id==="exp"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"}));a.download="registro-backup-"+new Date().toISOString().slice(0,10)+".json";a.click()}
   else if(b.id==="imp"){$("file").click()}
 });
 document.addEventListener("change",e=>{
   const el=e.target;
-  if(el.id==="selT"){S.test=el.value;render()}
+  if(el.dataset.o==="voto"){const n=num(el.value);if(n!==null)el.value=fmt(n)}
+  else if(el.id==="selT"){S.test=el.value;render()}
   else if(el.id==="file"){const f=el.files[0];if(!f)return;f.text().then(x=>{try{const d=JSON.parse(x);if(!Array.isArray(d.classes))throw 0;if(confirm("Sostituire i dati attuali con il backup?")){S=d;render()}}catch(_){alert("File non valido")}});el.value=""}
 });
 document.addEventListener("input",e=>{
+  if(e.target.dataset.o){const r=(cls().orali||[]).find(x=>x.id===e.target.dataset.oid);if(r){const k=e.target.dataset.o;r[k]=["voto","peso"].includes(k)?num(e.target.value):e.target.value;save()}return}
   const el=e.target,t=tst();if(!t)return;
   if(el.dataset.k){const k=el.dataset.k,txt=["title","date"].includes(k);t[k]=txt?el.value:num(el.value);save();
     if(!txt){refresh();cls().students.filter(s=>s.dsa).forEach(s=>{const o=(t.dsaP&&t.dsaP[s.id])||{};["psuf","pmax"].forEach(q=>{const i=document.querySelector(`input[data-d="${q}"][data-sid="${s.id}"]`);if(i&&o[q]==null)i.value=dvf(t[q])})})}}
