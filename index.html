@@ -44,6 +44,11 @@ td input.sm{width:70px}
 .pan{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px;margin-bottom:14px;display:flex;flex-direction:column;gap:10px}
 .chip{display:inline-block;border:1px solid var(--bd);background:var(--ac2);color:var(--ac);border-radius:999px;padding:2px 9px;margin:2px 4px 2px 0;font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer}
 #tip{position:fixed;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:9;max-width:260px;pointer-events:none}
+#ov{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:8}
+#ov .pan{margin:0;max-height:88vh;overflow:auto;min-width:340px}
+.gap{border:0!important;background:var(--bg);padding:0!important;width:16px}
+.chip.add{background:none;border-style:dashed;color:var(--mu);font-weight:400}
+.gh{border:0;background:none;font:inherit;font-weight:600;color:var(--tx);padding:0;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -101,27 +106,30 @@ function render(){
   if(!c){m.innerHTML=`<p class="mu">Crea una classe per iniziare.</p>`;return}
   const t=tst();
   if(S.tab==="orali"){
-    const o=c.orali=c.orali||[];
+    const o=c.orali=c.orali||[],G=c.gruppi=c.gruppi||[];
     const st=[...c.students].sort((x,y)=>x.name.localeCompare(y.name,"it"));
     const vin='list="quarti" placeholder="es. 7,25" autocomplete="off"';
     let pan="";
     if(fo){
       const F=fo,nm=(c.students.find(x=>x.id===F.sid)||{}).name||"";
-      pan=`<div class="pan"><b>${F.mode==="edit"?"Modifica valutazione · "+esc(nm):F.mode==="group"?"Valutazione di gruppo":"Nuova valutazione"}</b><div class="row" style="margin:0">`+
+      const ttl=F.mode==="group"?(F.id?"Modifica valutazione di gruppo":"Valutazione di gruppo"):(F.mode==="edit"?"Modifica valutazione":"Nuova valutazione")+" · "+esc(nm);
+      pan=`<div id="ov"><div class="pan"><b>${ttl}</b><div class="row" style="margin:0">`+
+        (F.mode==="group"?`<label>Titolo<input data-f="title" style="width:200px" placeholder="es. Ricerca sul Rinascimento" value="${esc(F.title)}"></label>`:"")+
         `<label>Data<input type="date" class="w" data-f="date" value="${esc(F.date)}"></label>`+
         `<label>Peso<input class="sm" data-f="peso" value="${esc(F.peso)}"></label>`+
-        `<label>Nota<input data-f="nota" style="width:260px" value="${esc(F.nota)}"></label>`+
-        (F.mode==="single"?`<label>Studente<select data-f="sid"><option value="">—</option>${st.map(x=>`<option value="${x.id}" ${x.id===F.sid?"selected":""}>${esc(x.name)}</option>`).join("")}</select></label>`:"")+
-        (F.mode!=="group"?`<label>Voto<input class="sm" data-f="voto" value="${esc(F.voto)}" ${vin}></label>`:"")+`</div>`+
+        (F.mode!=="group"?`<label>Nota<input data-f="nota" style="width:240px" value="${esc(F.nota)}"></label><label>Voto<input class="sm" data-f="voto" value="${esc(F.voto)}" ${vin}></label>`:"")+`</div>`+
         (F.mode==="group"?`<table><tr><th>Studente</th><th>Voto</th></tr>`+st.map(x=>`<tr><td>${esc(x.name)}</td><td><input class="sm" data-fv="${x.id}" value="${esc(F.voti[x.id]??"")}" ${vin}></td></tr>`).join("")+`</table>`:"")+
-        `<div class="row" style="margin:0"><button id="saveO">Salva</button>${F.mode==="edit"?'<button id="delO">Elimina</button>':""}<button id="cancO">Annulla</button></div></div>`;
+        `<div class="row" style="margin:0"><button id="saveO">Salva</button>${F.mode==="edit"||F.id?'<button id="delO">Elimina</button>':""}<button id="cancO">Annulla</button></div></div></div>`;
     }
+    const gh=G.length?`<th class="gap"></th>`+G.map(g=>`<th><button class="gh" data-g="${g.id}">${esc(g.title)}</button></th>`).join(""):"";
     const rows=st.map(x=>{const g=o.filter(r=>r.sid===x.id).sort((p,q)=>(p.date||"").localeCompare(q.date||""));
-      return `<tr><td>${esc(x.name)}${x.dsa?'<span class="dsa">DSA</span>':""}</td><td>${g.map(r=>`<button class="chip" data-eo="${r.id}">${r.voto==null?"—":fmt(r.voto)}</button>`).join("")}</td></tr>`}).join("");
+      return `<tr><td>${esc(x.name)}${x.dsa?'<span class="dsa">DSA</span>':""}</td><td>${g.map(r=>`<button class="chip" data-eo="${r.id}">${r.voto==null?"—":fmt(r.voto)}</button>`).join("")}<button class="chip add" data-addo="${x.id}" title="Aggiungi valutazione">+</button></td>`+
+        (G.length?`<td class="gap"></td>`+G.map(q=>`<td>${q.voti[x.id]==null?"":`<button class="chip" data-g="${q.id}">${fmt(q.voti[x.id])}</button>`}</td>`).join(""):"")+`</tr>`}).join("");
     m.innerHTML=`<div class="row"><h2 style="margin:0">${esc(c.name)}</h2><button id="ren">Rinomina</button><button id="del">Elimina classe</button></div>`+tabsH("orali")+
-      `<div class="row"><button id="openS">+ Nuova valutazione</button><button id="openG">+ Valutazione di gruppo</button></div>`+pan+
-      (st.length?`<table><tr><th>Cognome e nome</th><th>Voti</th></tr>${rows}</table>`:`<p class="mu">Aggiungi prima gli studenti dalla scheda Scritte.</p>`)+
+      `<div class="row"><button id="openG">+ Valutazione di gruppo</button></div>`+
+      (st.length?`<table><tr><th>Cognome e nome</th><th>Voti</th>${gh}</tr>${rows}</table>`:`<p class="mu">Aggiungi prima gli studenti dalla scheda Scritte.</p>`)+pan+
       `<datalist id="quarti">${Array.from({length:37},(_,i)=>`<option value="${fmt(1+i*.25)}">`).join("")}</datalist>`;
+    if(fo){const f=m.querySelector(fo.mode==="group"?"[data-f=title]":"[data-f=voto]");if(f)f.focus()}
     return;
   }
   let h=`<div class="row"><h2 style="margin:0">${esc(c.name)}</h2>
@@ -156,19 +164,23 @@ document.addEventListener("click",e=>{
   else if(b.id==="addT"){const t={id:uid(),title:"",date:new Date().toISOString().slice(0,10),weight:1,vmax:10,vmin:2,pmin:0,psuf:60,pmax:100,scores:{}};cls().tests.push(t);S.test=t.id;render()}
   else if(b.id==="delT"){if(confirm("Eliminare questa verifica?")){const c=cls();c.tests=c.tests.filter(t=>t.id!==S.test);S.test=c.tests[c.tests.length-1]?.id||null;render()}}
   else if(b.id==="addS"){adding=!adding;render()}
-  else if(b.dataset.rm){if(confirm("Rimuovere lo studente da tutta la classe?")){const c=cls();c.students=c.students.filter(s=>s.id!==b.dataset.rm);c.orali=(c.orali||[]).filter(r=>r.sid!==b.dataset.rm);render()}}
+  else if(b.dataset.rm){if(confirm("Rimuovere lo studente da tutta la classe?")){const c=cls();c.students=c.students.filter(s=>s.id!==b.dataset.rm);c.orali=(c.orali||[]).filter(r=>r.sid!==b.dataset.rm);(c.gruppi||[]).forEach(g=>delete g.voti[b.dataset.rm]);render()}}
   else if(b.dataset.dsa){const st=cls().students.find(x=>x.id===b.dataset.dsa);st.dsa=!st.dsa;render()}
   else if(b.dataset.tab){S.tab=b.dataset.tab;adding=false;fo=null;render()}
-  else if(b.id==="openS"){fo={mode:"single",date:today(),peso:"1",nota:"",sid:"",voto:""};render()}
-  else if(b.id==="openG"){fo={mode:"group",date:today(),peso:"1",nota:"",voti:{}};render()}
+  else if(b.dataset.addo){fo={mode:"single",sid:b.dataset.addo,date:today(),peso:"1",nota:"",voto:""};render()}
+  else if(b.id==="openG"){fo={mode:"group",title:"",date:today(),peso:"1",voti:{}};render()}
   else if(b.dataset.eo){const r=(cls().orali||[]).find(x=>x.id===b.dataset.eo);if(r){fo={mode:"edit",id:r.id,sid:r.sid,date:r.date||"",peso:dvf(r.peso),nota:r.nota||"",voto:r.voto==null?"":fmt(r.voto)};render()}}
+  else if(b.dataset.g){const g=(cls().gruppi||[]).find(x=>x.id===b.dataset.g);if(g){const voti={};Object.entries(g.voti).forEach(([k,v])=>voti[k]=fmt(v));fo={mode:"group",id:g.id,title:g.title,date:g.date||"",peso:dvf(g.peso),voti};render()}}
   else if(b.id==="cancO"){fo=null;render()}
-  else if(b.id==="delO"){if(confirm("Eliminare questa valutazione?")){const c=cls();c.orali=c.orali.filter(x=>x.id!==fo.id);fo=null;render()}}
-  else if(b.id==="saveO"){const c=cls(),F=fo;c.orali=c.orali||[];
-    const base=()=>({date:F.date,peso:num(F.peso)??1,nota:F.nota});
-    if(F.mode==="edit"){const r=c.orali.find(x=>x.id===F.id),v=num(F.voto);if(!r||v===null){alert("Inserisci il voto");return}Object.assign(r,base(),{voto:snap(v)})}
-    else if(F.mode==="single"){const v=num(F.voto);if(!F.sid||v===null){alert("Scegli lo studente e inserisci il voto");return}c.orali.push({id:uid(),sid:F.sid,voto:snap(v),...base()})}
-    else{let n=0;Object.entries(F.voti).forEach(([sid,x])=>{const v=num(x);if(v!==null){c.orali.push({id:uid(),sid,voto:snap(v),...base()});n++}});if(!n){alert("Inserisci almeno un voto");return}}
+  else if(b.id==="delO"){if(confirm("Eliminare questa valutazione?")){const c=cls();if(fo.mode==="group")c.gruppi=c.gruppi.filter(x=>x.id!==fo.id);else c.orali=c.orali.filter(x=>x.id!==fo.id);fo=null;render()}}
+  else if(b.id==="saveO"){const c=cls(),F=fo;c.orali=c.orali||[];c.gruppi=c.gruppi||[];
+    const base=()=>({date:F.date,peso:num(F.peso)??1});
+    if(F.mode==="edit"){const r=c.orali.find(x=>x.id===F.id),v=num(F.voto);if(!r||v===null){alert("Inserisci il voto");return}Object.assign(r,base(),{nota:F.nota,voto:snap(v)})}
+    else if(F.mode==="single"){const v=num(F.voto);if(v===null){alert("Inserisci il voto");return}c.orali.push({id:uid(),sid:F.sid,voto:snap(v),nota:F.nota,...base()})}
+    else{const voti={};Object.entries(F.voti).forEach(([sid,x])=>{const v=num(x);if(v!==null)voti[sid]=snap(v)});
+      if(!Object.keys(voti).length){alert("Inserisci almeno un voto");return}
+      const d={title:F.title.trim()||"Valutazione",voti,...base()};
+      if(F.id)Object.assign(c.gruppi.find(x=>x.id===F.id),d);else c.gruppi.push({id:uid(),...d})}
     fo=null;render()}
   else if(b.id==="exp"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"}));a.download="registro-backup-"+new Date().toISOString().slice(0,10)+".json";a.click()}
   else if(b.id==="imp"){$("file").click()}
@@ -189,6 +201,12 @@ document.addEventListener("input",e=>{
   else if(el.dataset.s){t.scores[el.dataset.s]=el.value;save();refresh()}
 });
 document.addEventListener("keydown",e=>{
+  if(fo){
+    if(e.key==="Escape"){fo=null;render()}
+    else if(e.key==="Enter"){const t=e.target;
+      if(t.dataset.fv){const all=[...document.querySelectorAll("[data-fv]")],i=all.indexOf(t);t.dispatchEvent(new Event("change",{bubbles:true}));(all[i+1]||$("saveO")).focus()}
+      else if(t.dataset.f&&t.dataset.f!=="sid"){t.dispatchEvent(new Event("change",{bubbles:true}));$("saveO").click()}}
+    return}
   if(e.target.id!=="newS")return;
   if(e.key==="Enter"){const n=e.target.value.trim();if(n)cls().students.push({id:uid(),name:n});render()}
   else if(e.key==="Escape"){adding=false;render()}
@@ -204,13 +222,13 @@ document.addEventListener("contextmenu",e=>{
 });
 S.classes.forEach(c=>c.tests.forEach(t=>{if(t.dsaPsuf!=null||t.dsaPmax!=null){t.dsaP=t.dsaP||{};c.students.filter(s=>s.dsa).forEach(s=>{t.dsaP[s.id]={psuf:t.dsaPsuf,pmax:t.dsaPmax}})}delete t.dsaPsuf;delete t.dsaPmax}));
 document.addEventListener("mouseover",e=>{
-  const ch=e.target.closest&&e.target.closest(".chip");if(!ch)return;
+  const ch=e.target.closest&&e.target.closest("[data-eo],[data-g]");if(!ch)return;
   clearTimeout(tipT);const x=e.clientX,y=e.clientY;
-  tipT=setTimeout(()=>{const r=(cls().orali||[]).find(z=>z.id===ch.dataset.eo);if(!r)return;
+  tipT=setTimeout(()=>{const gg=ch.dataset.g,r=gg?(cls().gruppi||[]).find(z=>z.id===gg):(cls().orali||[]).find(z=>z.id===ch.dataset.eo);if(!r)return;
     const o=$("tip");if(o)o.remove();const d=document.createElement("div");d.id="tip";d.style.left=x+"px";d.style.top=(y+16)+"px";
-    d.innerHTML=`<b>${r.date?dIT(r.date):"senza data"}</b><br>Peso: ${dvf(r.peso)||"1"}${r.nota?"<br>"+esc(r.nota):""}`;document.body.appendChild(d)},1000);
+    d.innerHTML=`<b>${r.date?dIT(r.date):"senza data"}</b><br>Peso: ${dvf(r.peso)||"1"}${gg?"<br>"+esc(r.title):(r.nota?"<br>"+esc(r.nota):"")}`;document.body.appendChild(d)},1000);
 });
-document.addEventListener("mouseout",e=>{if(e.target.closest&&e.target.closest(".chip")){clearTimeout(tipT);const d=$("tip");if(d)d.remove()}});
+document.addEventListener("mouseout",e=>{if(e.target.closest&&e.target.closest("[data-eo],[data-g]")){clearTimeout(tipT);const d=$("tip");if(d)d.remove()}});
 if(!S.cur&&S.classes.length)S.cur=S.classes[0].id;
 if(cls()&&!S.test&&cls().tests.length)S.test=cls().tests[cls().tests.length-1].id;
 render();
