@@ -16,7 +16,9 @@ main{flex:1;padding:18px 24px;overflow:auto}
 h1{font-size:13px;color:var(--mu);margin:0 0 6px;text-transform:uppercase;letter-spacing:.05em}
 button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:5px 8px}
 button{cursor:pointer}button:hover{border-color:var(--ac)}
-.cls{text-align:left;border:0;background:none;padding:7px 9px}
+.cls{display:block;width:100%;text-align:left;border:0;background:none;padding:7px 9px}
+.cls.sub{padding:4px 9px 4px 26px;font-size:13px;font-weight:400}
+.cls.sub.on{font-weight:600}
 .cls.on{background:var(--ac2);color:var(--ac);font-weight:600}
 .tabs{display:flex;gap:4px;margin:10px 0 14px;border-bottom:1px solid var(--bd)}
 .tab{border:0;background:none;border-radius:6px 6px 0 0;padding:7px 14px}
@@ -57,6 +59,11 @@ td .chip.ghost{opacity:0}tr:hover .chip.ghost{opacity:.7}
 .sec{border-left:2px solid var(--bd)}
 .seg.on{background:var(--ac2);color:var(--ac);border-color:var(--ac)}
 .chip.r{cursor:default}
+.g,td.g{background:#dff3e3;color:#1e6b34}
+.r1,td.r1{background:#fbe3e1;color:#a33a32}
+.r2,td.r2{background:#f4b9b4;color:#7d1810}
+@media(prefers-color-scheme:dark){.g,td.g{background:#1f3d2a;color:#8fd9a5}.r1,td.r1{background:#4a2a28;color:#f0a8a2}.r2,td.r2{background:#6e2823;color:#ffc4be}}
+button.dsa{border:0;padding:1px 6px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -92,6 +99,19 @@ function sgShow(inp){
 }
 document.addEventListener("mousedown",e=>{const b=e.target.closest&&e.target.closest("[data-sgv]");if(!b)return;e.preventDefault();const i=document.activeElement;i.value=b.dataset.sgv;i.dispatchEvent(new Event("input",{bubbles:true}));i.dispatchEvent(new Event("change",{bubbles:true}));sgHide()});
 const snap=n=>Math.min(10,Math.max(0,Math.round(n*4)/4));
+const vc=v=>v==null?"":v>=6?"g":v>=5.25?"r1":"r2";
+const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+const tl=(c,t)=>t.title||"Verifica "+(c.tests.indexOf(t)+1);
+const dsaOpen=new Set();
+function renderSide(){$("classes").innerHTML=S.classes.map(c=>`<button class="cls ${c.id===S.cur?"on":""}" data-c="${c.id}">${esc(c.name)}</button>`+(c.id===S.cur?c.tests.map(t=>`<button class="cls sub ${t.id===S.test&&S.tab!=="orali"&&S.tab!=="riepilogo"?"on":""}" data-st="${t.id}">${esc(tl(c,t))}</button>`).join(""):"")).join("")}
+function titleLive(t){renderSide();const o=$("selT");if(o&&o.selectedOptions[0])o.selectedOptions[0].textContent=tl(cls(),t)}
+function askStudents(c){
+  const o=document.createElement("div");o.id="ov";
+  o.innerHTML=`<div class="pan"><b>Studenti di ${esc(c.name)}</b><span class="mu">Incolla o scrivi l'elenco, uno per riga (Cognome Nome).</span><textarea id="tas" rows="14" style="width:320px" placeholder="Rossi Anna&#10;Bianchi Luca"></textarea><div class="row" style="margin:0"><button id="tasOk">Aggiungi</button><button id="tasNo">Salta</button></div></div>`;
+  document.body.appendChild(o);$("tas").focus();
+  const done=add=>{if(add)$("tas").value.split("\n").map(x=>x.trim()).filter(Boolean).forEach(n=>c.students.push({id:uid(),name:n}));o.remove();render()};
+  $("tasOk").onclick=()=>done(true);$("tasNo").onclick=()=>done(false);
+}
 const dIT=d=>d?d.split("-").reverse().join("/"):"";
 const today=()=>new Date().toISOString().slice(0,10);
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -117,13 +137,17 @@ function voto(t,p){
 const dvf=v=>v==null?"":String(v).replace(".",",");
 const dp=(t,s)=>{const o=(t.dsaP&&t.dsaP[s.id])||{};return {psuf:o.psuf??t.psuf,pmax:o.pmax??t.pmax}};
 const votoS=(t,s)=>voto(s.dsa?{...t,...dp(t,s)}:t,num(t.scores[s.id]??""));
-const refresh=()=>{const t=tst(),c=cls();if(!t||!c)return;c.students.forEach(s=>{const v=votoS(t,s);const cell=$("v-"+s.id);if(cell)cell.textContent=v===null?"":fmt(v)})};
+const refresh=()=>{const t=tst(),c=cls();if(!t||!c)return;
+  const vs=[],ps=[];
+  c.students.forEach(s=>{const v=votoS(t,s),cell=$("v-"+s.id);if(cell){cell.textContent=v===null?"":fmt(v);cell.className="v "+vc(v)}if(v!==null)vs.push(v);const p=num(t.scores[s.id]??"");if(p!==null)ps.push(p)});
+  const a=mean(ps),b=mean(vs),mp=$("mp"),mv=$("mv");
+  if(mp)mp.textContent=a===null?"":fmt(a);if(mv){mv.textContent=b===null?"":fmt(b);mv.className="v "+vc(b)}};
 
 const tabsH=a=>`<div class="tabs"><button class="tab ${a==="scritte"?"on":""}" data-tab="scritte">Scritte</button><button class="tab ${a==="orali"?"on":""}" data-tab="orali">Orali</button><button class="tab ${a==="riepilogo"?"on":""}" data-tab="riepilogo">Riepilogo</button></div>`;
 
 function render(){
-  sgHide();save();
-  $("classes").innerHTML=S.classes.map(c=>`<button class="cls ${c.id===S.cur?"on":""}" data-c="${c.id}">${esc(c.name)}</button>`).join("");
+  sgHide();const cm0=$("cm");if(cm0)cm0.remove();save();
+  renderSide();
   const c=cls(),m=$("main");
   if(!c){m.innerHTML=`<p class="mu">Crea una classe per iniziare.</p>`;return}
   const t=tst();
@@ -143,15 +167,15 @@ function render(){
     const nC=(ws?T.length:0)+(wo?1+G.length:0);
     const ms=R.map(r=>r.m).filter(v=>v!==null),cm=ms.length?ms.reduce((a,b)=>a+b,0)/ms.length:null;
     const seg=(k,l)=>`<button class="seg ${rf===k?"on":""}" data-rf="${k}">${l}</button>`;
-    const th=(ws?T.map(t=>`<th title="Peso ${dvf(t.weight??1)}">${esc(t.title||"Verifica")}${t.date?`<br><small>${dIT(t.date)}</small>`:""}</th>`).join(""):"")+
+    const th=(ws?T.map(t=>`<th title="Peso ${dvf(t.weight??1)}">${esc(tl(c,t))}${t.date?`<br><small>${dIT(t.date)}</small>`:""}</th>`).join(""):"")+
       (wo?`<th class="sec">Orali</th>`+G.map(g=>`<th title="Peso ${dvf(g.peso??1)}">${esc(g.title)}${g.date?`<br><small>${dIT(g.date)}</small>`:""}</th>`).join(""):"")+`<th class="sec">Media pesata</th>`;
     const body=R.map(r=>`<tr><td>${esc(r.x.name)}${r.x.dsa?'<span class="dsa">DSA</span>':""}</td>`+
-      r.cs.map(v=>`<td>${v===null?"":fmt(v)}</td>`).join("")+
-      (wo?`<td class="sec">${r.os.map(o=>`<span class="chip r" data-eo="${o.id}">${fmt(o.voto)}</span>`).join("")}</td>`+r.gs.map(g=>`<td>${g?`<span class="chip r" data-gv="${g.id}:${r.x.id}">${fmt(g.v)}</span>`:""}</td>`).join(""):"")+
-      `<td class="v sec">${r.m===null?"":fmt(r.m)}</td></tr>`).join("");
+      r.cs.map(v=>`<td class="${vc(v)}">${v===null?"":fmt(v)}</td>`).join("")+
+      (wo?`<td class="sec">${r.os.map(o=>`<span class="chip r ${vc(o.voto)}" data-eo="${o.id}">${fmt(o.voto)}</span>`).join("")}</td>`+r.gs.map(g=>`<td>${g?`<span class="chip r ${vc(g.v)}" data-gv="${g.id}:${r.x.id}">${fmt(g.v)}</span>`:""}</td>`).join(""):"")+
+      `<td class="v sec ${vc(r.m)}">${r.m===null?"":fmt(r.m)}</td></tr>`).join("");
     m.innerHTML=`<div class="row"><h2 style="margin:0">${esc(c.name)}</h2><button id="ren">Rinomina</button><button id="del">Elimina classe</button></div>`+tabsH("riepilogo")+
       `<div class="row"><span class="mu">Mostra:</span>${seg("tutte","Scritte e orali")}${seg("scritte","Solo scritte")}${seg("orali","Solo orali")}</div>`+
-      (st.length?`<table><tr><th>Cognome e nome</th>${th}</tr>${body}<tr><td><b>Media classe</b></td>${nC?`<td colspan="${nC}"></td>`:""}<td class="v sec">${cm===null?"":fmt(cm)}</td></tr></table>`:`<p class="mu">Aggiungi prima gli studenti dalla scheda Scritte.</p>`);
+      (st.length?`<table><tr><th>Cognome e nome</th>${th}</tr>${body}</table>`:`<p class="mu">Aggiungi prima gli studenti dalla scheda Scritte.</p>`);
     return;
   }
   if(S.tab==="orali"){
@@ -173,8 +197,8 @@ function render(){
     }
     const gh=G.length?`<th class="gap"></th>`+G.map(g=>`<th><button class="gh" data-g="${g.id}">${esc(g.title)}</button></th>`).join(""):"";
     const rows=st.map(x=>{const g=o.filter(r=>r.sid===x.id).sort((p,q)=>(p.date||"").localeCompare(q.date||""));
-      return `<tr><td>${esc(x.name)}${x.dsa?'<span class="dsa">DSA</span>':""}</td><td>${g.map(r=>`<button class="chip" data-eo="${r.id}">${r.voto==null?"—":fmt(r.voto)}</button>`).join("")}<button class="chip add" data-addo="${x.id}" title="Aggiungi valutazione">+</button></td>`+
-        (G.length?`<td class="gap"></td>`+G.map(q=>`<td>${q.voti[x.id]==null?`<button class="chip add ghost" data-gv="${q.id}:${x.id}">+</button>`:`<button class="chip" data-gv="${q.id}:${x.id}">${fmt(q.voti[x.id])}</button>`}</td>`).join(""):"")+`</tr>`}).join("");
+      return `<tr data-sid="${x.id}"><td>${esc(x.name)}${x.dsa?'<span class="dsa">DSA</span>':""}</td><td>${g.map(r=>`<button class="chip ${vc(r.voto)}" data-eo="${r.id}">${r.voto==null?"—":fmt(r.voto)}</button>`).join("")}<button class="chip add" data-addo="${x.id}" title="Aggiungi valutazione">+</button></td>`+
+        (G.length?`<td class="gap"></td>`+G.map(q=>`<td>${q.voti[x.id]==null?`<button class="chip add ghost" data-gv="${q.id}:${x.id}">+</button>`:`<button class="chip ${vc(q.voti[x.id])}" data-gv="${q.id}:${x.id}">${fmt(q.voti[x.id])}</button>`}</td>`).join(""):"")+`</tr>`}).join("");
     m.innerHTML=`<div class="row"><h2 style="margin:0">${esc(c.name)}</h2><button id="ren">Rinomina</button><button id="del">Elimina classe</button></div>`+tabsH("orali")+
       `<div class="row"><button id="openG">+ Valutazione di gruppo</button></div>`+
       (st.length?`<table><tr><th>Cognome e nome</th><th>Voti</th>${gh}</tr>${rows}</table>`:`<p class="mu">Aggiungi prima gli studenti dalla scheda Scritte.</p>`)+pan;
@@ -184,7 +208,7 @@ function render(){
   let h=`<div class="row"><h2 style="margin:0">${esc(c.name)}</h2>
     <button id="ren">Rinomina</button><button id="del">Elimina classe</button></div>
     ${tabsH("scritte")}
-    <div class="row"><label>Verifica<select id="selT" class="w">${c.tests.map(x=>`<option value="${x.id}" ${x.id===S.test?"selected":""}>${esc(x.date||"senza data")} · ${esc(x.title||"Verifica")}</option>`).join("")}</select></label>
+    <div class="row"><label>Verifica<select id="selT" class="w">${c.tests.map(x=>`<option value="${x.id}" ${x.id===S.test?"selected":""}>${esc(tl(c,x))}</option>`).join("")}</select></label>
     <button id="addT">+ Nuova verifica</button>${t?`<button id="delT">Elimina verifica</button>`:""}</div>`;
   if(t){
     const f=(k,l,cl="")=>`<label>${l}<input data-k="${k}" class="${cl}" value="${t[k]===null||t[k]===undefined?"":String(t[k]).replace(".",",")}"></label>`;
@@ -193,12 +217,13 @@ function render(){
       <label>Data<input data-k="date" type="date" class="w" value="${esc(t.date)}"></label>
       ${f("weight","Peso")}${f("vmax","Voto max")}${f("vmin","Voto min")}${f("pmin","Punteggio min")}${f("psuf","Punteggio sufficienza")}${f("pmax","Punteggio max")}</div>`;
     const st=[...c.students].sort((a,b)=>a.name.localeCompare(b.name,"it"));
-    const hasD=c.students.some(s=>s.dsa);
-    h+=`<table><tr><th>Cognome e nome</th><th>Punteggio</th><th>Voto previsto</th>`+(hasD?`<th>Pt sufficienza</th><th>Pt max</th>`:"")+`<th></th></tr>`+
-      st.map(s=>{const v=votoS(t,s),d=dp(t,s);
-        const dc=hasD?(s.dsa?`<td><input class="sm" data-d="psuf" data-sid="${s.id}" value="${dvf(d.psuf)}"></td><td><input class="sm" data-d="pmax" data-sid="${s.id}" value="${dvf(d.pmax)}"></td>`:`<td></td><td></td>`):"";
-        return `<tr data-sid="${s.id}"><td>${esc(s.name)}${s.dsa?'<span class="dsa">DSA</span>':""}</td><td><input data-s="${s.id}" value="${t.scores[s.id]??""}"></td><td class="v" id="v-${s.id}">${v===null?"":fmt(v)}</td>${dc}<td><button class="x" data-rm="${s.id}" title="Rimuovi studente">✕</button></td></tr>`}).join("")+
-      `</table>`;
+    const hasD=c.students.some(s=>s.dsa&&dsaOpen.has(s.id));
+    const vals=st.map(x=>votoS(t,x)),mp=mean(st.map(x=>num(t.scores[x.id]??"")).filter(v=>v!==null)),mv=mean(vals.filter(v=>v!==null));
+    h+=`<table><tr><th>Cognome e nome</th><th>Punteggio</th><th>Voto previsto</th>`+(hasD?`<th class="gap"></th><th>Pt sufficienza</th><th>Pt max</th>`:"")+`</tr>`+
+      st.map((x,i)=>{const v=vals[i],d=dp(t,x);
+        const dc=hasD?`<td class="gap"></td>`+(x.dsa&&dsaOpen.has(x.id)?`<td><input class="sm" data-d="psuf" data-sid="${x.id}" value="${dvf(d.psuf)}"></td><td><input class="sm" data-d="pmax" data-sid="${x.id}" value="${dvf(d.pmax)}"></td>`:`<td></td><td></td>`):"";
+        return `<tr data-sid="${x.id}"><td>${esc(x.name)}${x.dsa?`<button class="dsa" data-dsat="${x.id}" title="Mostra/nascondi parametri DSA">DSA</button>`:""}</td><td><input data-s="${x.id}" value="${t.scores[x.id]??""}"></td><td class="v ${vc(v)}" id="v-${x.id}">${v===null?"":fmt(v)}</td>${dc}</tr>`}).join("")+
+      `<tr><td><b>Media classe</b></td><td class="mu" id="mp">${mp===null?"":fmt(mp)}</td><td class="v ${vc(mv)}" id="mv">${mv===null?"":fmt(mv)}</td>${hasD?'<td class="gap"></td><td></td><td></td>':""}</tr></table>`;
   }
   h+=`<div class="row" style="margin-top:12px"><button id="addS" title="Aggiungi studente">${adding?"✕":"+"}</button>`+(adding?`<input id="newS" class="w" placeholder="Cognome e Nome" autocomplete="off">`:"")+`</div>`;
   m.innerHTML=h;if(adding){const i=$("newS");if(i)i.focus()}
@@ -207,10 +232,10 @@ function render(){
 document.addEventListener("click",e=>{
   clearTimeout(tipT);const tp=$("tip");if(tp)tp.remove();const cm=$("cm");if(cm&&!e.target.closest("#cm"))cm.remove();const b=e.target.closest("button");if(!b)return;
   if(b.dataset.c){adding=false;fo=null;S.cur=b.dataset.c;const c=cls();S.test=c.tests.length?c.tests[c.tests.length-1].id:null;render()}
-  else if(b.id==="addClass"){const n=prompt("Nome della classe (es. 3A):");if(n&&n.trim()){const c={id:uid(),name:n.trim(),students:[],tests:[]};S.classes.push(c);S.cur=c.id;S.test=null;render()}}
+  else if(b.id==="addClass"){const n=prompt("Nome della classe (es. 3A):");if(n&&n.trim()){const c={id:uid(),name:n.trim(),students:[],tests:[]};S.classes.push(c);S.cur=c.id;S.test=null;askStudents(c)}}
   else if(b.id==="ren"){const n=prompt("Nuovo nome:",cls().name);if(n&&n.trim()){cls().name=n.trim();render()}}
   else if(b.id==="del"){if(confirm("Eliminare la classe e tutti i suoi dati?")){S.classes=S.classes.filter(c=>c.id!==S.cur);S.cur=S.classes[0]?.id||null;S.test=null;render()}}
-  else if(b.id==="addT"){const t={id:uid(),title:"",date:new Date().toISOString().slice(0,10),weight:1,vmax:10,vmin:2,pmin:0,psuf:60,pmax:100,scores:{}};cls().tests.push(t);S.test=t.id;render()}
+  else if(b.id==="addT"){const t={id:uid(),title:"Verifica "+(cls().tests.length+1),date:new Date().toISOString().slice(0,10),weight:1,vmax:10,vmin:2,pmin:0,psuf:60,pmax:100,scores:{}};cls().tests.push(t);S.test=t.id;render()}
   else if(b.id==="delT"){if(confirm("Eliminare questa verifica?")){const c=cls();c.tests=c.tests.filter(t=>t.id!==S.test);S.test=c.tests[c.tests.length-1]?.id||null;render()}}
   else if(b.id==="addS"){adding=!adding;render()}
   else if(b.dataset.rm){if(confirm("Rimuovere lo studente da tutta la classe?")){const c=cls();c.students=c.students.filter(s=>s.id!==b.dataset.rm);c.orali=(c.orali||[]).filter(r=>r.sid!==b.dataset.rm);(c.gruppi||[]).forEach(g=>delete g.voti[b.dataset.rm]);render()}}
@@ -233,6 +258,8 @@ document.addEventListener("click",e=>{
       const d={title:F.title.trim()||"Valutazione",voti,...base()};
       if(F.id)Object.assign(c.gruppi.find(x=>x.id===F.id),d);else c.gruppi.push({id:uid(),...d})}
     fo=null;render()}
+  else if(b.dataset.st){S.test=b.dataset.st;S.tab="scritte";adding=false;fo=null;render()}
+  else if(b.dataset.dsat){const k=b.dataset.dsat;if(dsaOpen.has(k))dsaOpen.delete(k);else dsaOpen.add(k);render()}
   else if(b.dataset.rf){S.rf=b.dataset.rf;render()}
   else if(b.id==="undo"){undo()}
   else if(b.id==="redo"){redo()}
@@ -251,12 +278,13 @@ function inH(e){
   if(T.dataset.f){fo[T.dataset.f]=T.value;if(T.dataset.f==="voto")sgShow(T);return}
   if(T.dataset.fv){fo.voti[T.dataset.fv]=T.value;sgShow(T);return}
   const el=e.target,t=tst();if(!t)return;
-  if(el.dataset.k){const k=el.dataset.k,txt=["title","date"].includes(k);t[k]=txt?el.value:num(el.value);save();
+  if(el.dataset.k){const k=el.dataset.k,txt=["title","date"].includes(k);t[k]=txt?el.value:num(el.value);save();if(k==="title")titleLive(t);
     if(!txt){refresh();cls().students.filter(s=>s.dsa).forEach(s=>{const o=(t.dsaP&&t.dsaP[s.id])||{};["psuf","pmax"].forEach(q=>{const i=document.querySelector(`input[data-d="${q}"][data-sid="${s.id}"]`);if(i&&o[q]==null)i.value=dvf(t[q])})})}}
   else if(el.dataset.d){t.dsaP=t.dsaP||{};const o=t.dsaP[el.dataset.sid]=t.dsaP[el.dataset.sid]||{};o[el.dataset.d]=num(el.value);save();refresh()}
   else if(el.dataset.s){t.scores[el.dataset.s]=el.value;save();refresh()}
 }
 document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&$("tasNo")){$("tasNo").click();return}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();e.shiftKey?redo():undo();return}
   if(fo){
     const it=[...document.querySelectorAll("#sg button")];
@@ -277,7 +305,7 @@ document.addEventListener("contextmenu",e=>{
   e.preventDefault();
   const st=cls().students.find(x=>x.id===tr.dataset.sid);
   const m=document.createElement("div");m.id="cm";m.style.left=e.clientX+"px";m.style.top=e.clientY+"px";
-  m.innerHTML=`<button data-dsa="${st.id}">${st.dsa?"Togli DSA":"Segna come DSA"}</button>`;
+  m.innerHTML=`<button data-dsa="${st.id}">${st.dsa?"Togli DSA":"Segna come DSA"}</button><button data-rm="${st.id}">Elimina studente dall'elenco</button>`;
   document.body.appendChild(m);
 });
 S.classes.forEach(c=>c.tests.forEach(t=>{if(t.dsaPsuf!=null||t.dsaPmax!=null){t.dsaP=t.dsaP||{};c.students.filter(s=>s.dsa).forEach(s=>{t.dsaP[s.id]={psuf:t.dsaPsuf,pmax:t.dsaPmax}})}delete t.dsaPsuf;delete t.dsaPmax}));
