@@ -49,6 +49,11 @@ td input.sm{width:70px}
 .gap{border:0!important;background:var(--bg);padding:0!important;width:16px}
 .chip.add{background:none;border-style:dashed;color:var(--mu);font-weight:400}
 .gh{border:0;background:none;font:inherit;font-weight:600;color:var(--tx);padding:0;white-space:nowrap}
+#sg{position:fixed;z-index:12;background:var(--card);border:1px solid var(--bd);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.25);padding:4px;display:flex;flex-direction:column}
+#sg button{border:0;background:none;text-align:left}
+#sg button.on,#sg button:hover{background:var(--ac2)}
+button:disabled{opacity:.4;cursor:default}
+td .chip.ghost{opacity:0}tr:hover .chip.ghost{opacity:.7}
 </style>
 </head>
 <body>
@@ -57,6 +62,7 @@ td input.sm{width:70px}
   <div id="classes"></div>
   <button id="addClass">+ Nuova classe</button>
   <div class="sp"></div>
+  <div class="row" style="margin:0"><button id="undo" disabled>↶ Annulla</button><button id="redo" disabled>↷ Ripeti</button></div>
   <button id="exp">Salva backup</button>
   <button id="imp">Ripristina backup</button>
   <input type="file" id="file" accept=".json" hidden>
@@ -67,8 +73,21 @@ td input.sm{width:70px}
 const KEY="registro-v1";
 let S={classes:[],cur:null,test:null};
 try{const r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const save=()=>{commit(H.in);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 let adding=false,fo=null,tipT=null;
+const sg={i:-1};
+function sgHide(){const d=$("sg");if(d)d.remove();sg.i=-1}
+function sgShow(inp){
+  sgHide();
+  const t=inp.value.trim().replace(".",",");if(!t)return;
+  const L=Array.from({length:37},(_,i)=>fmt(1+i*.25)).filter(v=>v.startsWith(t));
+  if(!L.length||(L.length===1&&L[0]===t))return;
+  const d=document.createElement("div");d.id="sg";const r=inp.getBoundingClientRect();
+  d.style.left=r.left+"px";d.style.top=(r.bottom+2)+"px";
+  d.innerHTML=L.map(v=>`<button data-sgv="${v}">${v}</button>`).join("");
+  document.body.appendChild(d);
+}
+document.addEventListener("mousedown",e=>{const b=e.target.closest&&e.target.closest("[data-sgv]");if(!b)return;e.preventDefault();const i=document.activeElement;i.value=b.dataset.sgv;i.dispatchEvent(new Event("input",{bubbles:true}));i.dispatchEvent(new Event("change",{bubbles:true}));sgHide()});
 const snap=n=>Math.min(10,Math.max(0,Math.round(n*4)/4));
 const dIT=d=>d?d.split("-").reverse().join("/"):"";
 const today=()=>new Date().toISOString().slice(0,10);
@@ -100,7 +119,7 @@ const refresh=()=>{const t=tst(),c=cls();if(!t||!c)return;c.students.forEach(s=>
 const tabsH=a=>`<div class="tabs"><button class="tab ${a==="scritte"?"on":""}" data-tab="scritte">Scritte</button><button class="tab ${a==="orali"?"on":""}" data-tab="orali">Orali</button><button class="tab" disabled>Riepilogo</button></div>`;
 
 function render(){
-  save();
+  sgHide();save();
   $("classes").innerHTML=S.classes.map(c=>`<button class="cls ${c.id===S.cur?"on":""}" data-c="${c.id}">${esc(c.name)}</button>`).join("");
   const c=cls(),m=$("main");
   if(!c){m.innerHTML=`<p class="mu">Crea una classe per iniziare.</p>`;return}
@@ -108,27 +127,27 @@ function render(){
   if(S.tab==="orali"){
     const o=c.orali=c.orali||[],G=c.gruppi=c.gruppi||[];
     const st=[...c.students].sort((x,y)=>x.name.localeCompare(y.name,"it"));
-    const vin='list="quarti" placeholder="es. 7,25" autocomplete="off"';
+    const vin='placeholder="es. 7,25" autocomplete="off"';
     let pan="";
     if(fo){
       const F=fo,nm=(c.students.find(x=>x.id===F.sid)||{}).name||"";
-      const ttl=F.mode==="group"?(F.id?"Modifica valutazione di gruppo":"Valutazione di gruppo"):(F.mode==="edit"?"Modifica valutazione":"Nuova valutazione")+" · "+esc(nm);
-      pan=`<div id="ov"><div class="pan"><b>${ttl}</b><div class="row" style="margin:0">`+
-        (F.mode==="group"?`<label>Titolo<input data-f="title" style="width:200px" placeholder="es. Ricerca sul Rinascimento" value="${esc(F.title)}"></label>`:"")+
-        `<label>Data<input type="date" class="w" data-f="date" value="${esc(F.date)}"></label>`+
-        `<label>Peso<input class="sm" data-f="peso" value="${esc(F.peso)}"></label>`+
-        (F.mode!=="group"?`<label>Nota<input data-f="nota" style="width:240px" value="${esc(F.nota)}"></label><label>Voto<input class="sm" data-f="voto" value="${esc(F.voto)}" ${vin}></label>`:"")+`</div>`+
+      const gg=F.mode==="gvoto"?G.find(x=>x.id===F.gid):null;
+      const ttl=F.mode==="group"?(F.id?"Modifica valutazione di gruppo":"Valutazione di gruppo"):F.mode==="gvoto"?esc(gg?gg.title:"")+" · "+esc(nm):(F.mode==="edit"?"Modifica valutazione":"Nuova valutazione")+" · "+esc(nm);
+      const inD=`<label>Data<input type="date" class="w" data-f="date" value="${esc(F.date)}"></label><label>Peso<input class="sm" data-f="peso" value="${esc(F.peso)}"></label>`;
+      const inV=`<label>Voto<input class="sm" data-f="voto" value="${esc(F.voto)}" ${vin}></label>`;
+      const body=F.mode==="group"?`<label>Titolo<input data-f="title" style="width:200px" placeholder="es. Ricerca sul Rinascimento" value="${esc(F.title)}"></label>`+inD
+        :F.mode==="gvoto"?inV:inD+`<label>Nota<input data-f="nota" style="width:240px" value="${esc(F.nota)}"></label>`+inV;
+      pan=`<div id="ov"><div class="pan"><b>${ttl}</b><div class="row" style="margin:0">${body}</div>`+
         (F.mode==="group"?`<table><tr><th>Studente</th><th>Voto</th></tr>`+st.map(x=>`<tr><td>${esc(x.name)}</td><td><input class="sm" data-fv="${x.id}" value="${esc(F.voti[x.id]??"")}" ${vin}></td></tr>`).join("")+`</table>`:"")+
-        `<div class="row" style="margin:0"><button id="saveO">Salva</button>${F.mode==="edit"||F.id?'<button id="delO">Elimina</button>':""}<button id="cancO">Annulla</button></div></div></div>`;
+        `<div class="row" style="margin:0"><button id="saveO">Salva</button>${F.mode==="edit"||F.id||F.has?'<button id="delO">Elimina</button>':""}<button id="cancO">Chiudi</button></div></div></div>`;
     }
     const gh=G.length?`<th class="gap"></th>`+G.map(g=>`<th><button class="gh" data-g="${g.id}">${esc(g.title)}</button></th>`).join(""):"";
     const rows=st.map(x=>{const g=o.filter(r=>r.sid===x.id).sort((p,q)=>(p.date||"").localeCompare(q.date||""));
       return `<tr><td>${esc(x.name)}${x.dsa?'<span class="dsa">DSA</span>':""}</td><td>${g.map(r=>`<button class="chip" data-eo="${r.id}">${r.voto==null?"—":fmt(r.voto)}</button>`).join("")}<button class="chip add" data-addo="${x.id}" title="Aggiungi valutazione">+</button></td>`+
-        (G.length?`<td class="gap"></td>`+G.map(q=>`<td>${q.voti[x.id]==null?"":`<button class="chip" data-g="${q.id}">${fmt(q.voti[x.id])}</button>`}</td>`).join(""):"")+`</tr>`}).join("");
+        (G.length?`<td class="gap"></td>`+G.map(q=>`<td>${q.voti[x.id]==null?`<button class="chip add ghost" data-gv="${q.id}:${x.id}">+</button>`:`<button class="chip" data-gv="${q.id}:${x.id}">${fmt(q.voti[x.id])}</button>`}</td>`).join(""):"")+`</tr>`}).join("");
     m.innerHTML=`<div class="row"><h2 style="margin:0">${esc(c.name)}</h2><button id="ren">Rinomina</button><button id="del">Elimina classe</button></div>`+tabsH("orali")+
       `<div class="row"><button id="openG">+ Valutazione di gruppo</button></div>`+
-      (st.length?`<table><tr><th>Cognome e nome</th><th>Voti</th>${gh}</tr>${rows}</table>`:`<p class="mu">Aggiungi prima gli studenti dalla scheda Scritte.</p>`)+pan+
-      `<datalist id="quarti">${Array.from({length:37},(_,i)=>`<option value="${fmt(1+i*.25)}">`).join("")}</datalist>`;
+      (st.length?`<table><tr><th>Cognome e nome</th><th>Voti</th>${gh}</tr>${rows}</table>`:`<p class="mu">Aggiungi prima gli studenti dalla scheda Scritte.</p>`)+pan;
     if(fo){const f=m.querySelector(fo.mode==="group"?"[data-f=title]":"[data-f=voto]");if(f)f.focus()}
     return;
   }
@@ -170,40 +189,50 @@ document.addEventListener("click",e=>{
   else if(b.dataset.addo){fo={mode:"single",sid:b.dataset.addo,date:today(),peso:"1",nota:"",voto:""};render()}
   else if(b.id==="openG"){fo={mode:"group",title:"",date:today(),peso:"1",voti:{}};render()}
   else if(b.dataset.eo){const r=(cls().orali||[]).find(x=>x.id===b.dataset.eo);if(r){fo={mode:"edit",id:r.id,sid:r.sid,date:r.date||"",peso:dvf(r.peso),nota:r.nota||"",voto:r.voto==null?"":fmt(r.voto)};render()}}
+  else if(b.dataset.gv){const [gid,sid]=b.dataset.gv.split(":"),g=(cls().gruppi||[]).find(x=>x.id===gid);if(g){fo={mode:"gvoto",gid,sid,has:g.voti[sid]!=null,voto:g.voti[sid]==null?"":fmt(g.voti[sid])};render()}}
   else if(b.dataset.g){const g=(cls().gruppi||[]).find(x=>x.id===b.dataset.g);if(g){const voti={};Object.entries(g.voti).forEach(([k,v])=>voti[k]=fmt(v));fo={mode:"group",id:g.id,title:g.title,date:g.date||"",peso:dvf(g.peso),voti};render()}}
   else if(b.id==="cancO"){fo=null;render()}
-  else if(b.id==="delO"){if(confirm("Eliminare questa valutazione?")){const c=cls();if(fo.mode==="group")c.gruppi=c.gruppi.filter(x=>x.id!==fo.id);else c.orali=c.orali.filter(x=>x.id!==fo.id);fo=null;render()}}
+  else if(b.id==="delO"){if(confirm("Eliminare questa valutazione?")){const c=cls();if(fo.mode==="group")c.gruppi=c.gruppi.filter(x=>x.id!==fo.id);else if(fo.mode==="gvoto")delete c.gruppi.find(x=>x.id===fo.gid).voti[fo.sid];else c.orali=c.orali.filter(x=>x.id!==fo.id);fo=null;render()}}
   else if(b.id==="saveO"){const c=cls(),F=fo;c.orali=c.orali||[];c.gruppi=c.gruppi||[];
     const base=()=>({date:F.date,peso:num(F.peso)??1});
     if(F.mode==="edit"){const r=c.orali.find(x=>x.id===F.id),v=num(F.voto);if(!r||v===null){alert("Inserisci il voto");return}Object.assign(r,base(),{nota:F.nota,voto:snap(v)})}
+    else if(F.mode==="gvoto"){const g=c.gruppi.find(x=>x.id===F.gid),v=num(F.voto);if(!g||v===null){alert("Inserisci il voto");return}g.voti[F.sid]=snap(v)}
     else if(F.mode==="single"){const v=num(F.voto);if(v===null){alert("Inserisci il voto");return}c.orali.push({id:uid(),sid:F.sid,voto:snap(v),nota:F.nota,...base()})}
     else{const voti={};Object.entries(F.voti).forEach(([sid,x])=>{const v=num(x);if(v!==null)voti[sid]=snap(v)});
       if(!Object.keys(voti).length){alert("Inserisci almeno un voto");return}
       const d={title:F.title.trim()||"Valutazione",voti,...base()};
       if(F.id)Object.assign(c.gruppi.find(x=>x.id===F.id),d);else c.gruppi.push({id:uid(),...d})}
     fo=null;render()}
+  else if(b.id==="undo"){undo()}
+  else if(b.id==="redo"){redo()}
   else if(b.id==="exp"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"}));a.download="registro-backup-"+new Date().toISOString().slice(0,10)+".json";a.click()}
   else if(b.id==="imp"){$("file").click()}
 });
 document.addEventListener("change",e=>{
   const el=e.target;
-  if(el.dataset.fv||el.dataset.f==="voto"){const n=num(el.value);if(n!==null){el.value=fmt(snap(n));if(el.dataset.fv)fo.voti[el.dataset.fv]=el.value;else fo.voto=el.value}}
+  if(el.dataset.fv||el.dataset.f==="voto"){sgHide();const n=num(el.value);if(n!==null){el.value=fmt(snap(n));if(el.dataset.fv)fo.voti[el.dataset.fv]=el.value;else fo.voto=el.value}}
   else if(el.id==="selT"){S.test=el.value;render()}
   else if(el.id==="file"){const f=el.files[0];if(!f)return;f.text().then(x=>{try{const d=JSON.parse(x);if(!Array.isArray(d.classes))throw 0;if(confirm("Sostituire i dati attuali con il backup?")){S=d;render()}}catch(_){alert("File non valido")}});el.value=""}
 });
-document.addEventListener("input",e=>{
-  if(e.target.dataset.f){fo[e.target.dataset.f]=e.target.value;return}
-  if(e.target.dataset.fv){fo.voti[e.target.dataset.fv]=e.target.value;return}
+document.addEventListener("input",e=>{H.in=true;try{inH(e)}finally{H.in=false}});
+function inH(e){
+  const T=e.target;
+  if(T.dataset.f){fo[T.dataset.f]=T.value;if(T.dataset.f==="voto")sgShow(T);return}
+  if(T.dataset.fv){fo.voti[T.dataset.fv]=T.value;sgShow(T);return}
   const el=e.target,t=tst();if(!t)return;
   if(el.dataset.k){const k=el.dataset.k,txt=["title","date"].includes(k);t[k]=txt?el.value:num(el.value);save();
     if(!txt){refresh();cls().students.filter(s=>s.dsa).forEach(s=>{const o=(t.dsaP&&t.dsaP[s.id])||{};["psuf","pmax"].forEach(q=>{const i=document.querySelector(`input[data-d="${q}"][data-sid="${s.id}"]`);if(i&&o[q]==null)i.value=dvf(t[q])})})}}
   else if(el.dataset.d){t.dsaP=t.dsaP||{};const o=t.dsaP[el.dataset.sid]=t.dsaP[el.dataset.sid]||{};o[el.dataset.d]=num(el.value);save();refresh()}
   else if(el.dataset.s){t.scores[el.dataset.s]=el.value;save();refresh()}
-});
+}
 document.addEventListener("keydown",e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();e.shiftKey?redo():undo();return}
   if(fo){
-    if(e.key==="Escape"){fo=null;render()}
+    const it=[...document.querySelectorAll("#sg button")];
+    if(it.length&&(e.key==="ArrowDown"||e.key==="ArrowUp")){e.preventDefault();sg.i=(sg.i+(e.key==="ArrowDown"?1:-1)+it.length)%it.length;it.forEach((x,k)=>x.classList.toggle("on",k===sg.i));return}
+    if(e.key==="Escape"){if(it.length)sgHide();else{fo=null;render()}}
     else if(e.key==="Enter"){const t=e.target;
+      if(it.length&&sg.i>=0){t.value=it[sg.i].dataset.sgv;t.dispatchEvent(new Event("input",{bubbles:true}));sgHide()}
       if(t.dataset.fv){const all=[...document.querySelectorAll("[data-fv]")],i=all.indexOf(t);t.dispatchEvent(new Event("change",{bubbles:true}));(all[i+1]||$("saveO")).focus()}
       else if(t.dataset.f&&t.dataset.f!=="sid"){t.dispatchEvent(new Event("change",{bubbles:true}));$("saveO").click()}}
     return}
@@ -222,13 +251,24 @@ document.addEventListener("contextmenu",e=>{
 });
 S.classes.forEach(c=>c.tests.forEach(t=>{if(t.dsaPsuf!=null||t.dsaPmax!=null){t.dsaP=t.dsaP||{};c.students.filter(s=>s.dsa).forEach(s=>{t.dsaP[s.id]={psuf:t.dsaPsuf,pmax:t.dsaPmax}})}delete t.dsaPsuf;delete t.dsaPmax}));
 document.addEventListener("mouseover",e=>{
-  const ch=e.target.closest&&e.target.closest("[data-eo],[data-g]");if(!ch)return;
+  const ch=e.target.closest&&e.target.closest("[data-eo],[data-g],[data-gv]");if(!ch)return;
   clearTimeout(tipT);const x=e.clientX,y=e.clientY;
-  tipT=setTimeout(()=>{const gg=ch.dataset.g,r=gg?(cls().gruppi||[]).find(z=>z.id===gg):(cls().orali||[]).find(z=>z.id===ch.dataset.eo);if(!r)return;
+  tipT=setTimeout(()=>{const gg=ch.dataset.g||(ch.dataset.gv||"").split(":")[0],r=gg?(cls().gruppi||[]).find(z=>z.id===gg):(cls().orali||[]).find(z=>z.id===ch.dataset.eo);if(!r)return;
     const o=$("tip");if(o)o.remove();const d=document.createElement("div");d.id="tip";d.style.left=x+"px";d.style.top=(y+16)+"px";
     d.innerHTML=`<b>${r.date?dIT(r.date):"senza data"}</b><br>Peso: ${dvf(r.peso)||"1"}${gg?"<br>"+esc(r.title):(r.nota?"<br>"+esc(r.nota):"")}`;document.body.appendChild(d)},1000);
 });
-document.addEventListener("mouseout",e=>{if(e.target.closest&&e.target.closest("[data-eo],[data-g]")){clearTimeout(tipT);const d=$("tip");if(d)d.remove()}});
+document.addEventListener("mouseout",e=>{if(e.target.closest&&e.target.closest("[data-eo],[data-g],[data-gv]")){clearTimeout(tipT);const d=$("tip");if(d)d.remove()}});
+const H={u:[],r:[],last:JSON.stringify(S.classes),ts:0,typing:false,in:false};
+function updU(){const a=$("undo"),b=$("redo");if(a)a.disabled=!H.u.length;if(b)b.disabled=!H.r.length}
+function commit(typing){
+  const cur=JSON.stringify(S.classes);if(cur===H.last)return;
+  const now=Date.now();
+  if(!(typing&&H.typing&&now-H.ts<1000)){H.u.push(H.last);if(H.u.length>100)H.u.shift()}
+  H.r=[];H.last=cur;H.typing=!!typing;H.ts=now;updU();
+}
+function fixSel(){fo=null;adding=false;if(!S.classes.find(c=>c.id===S.cur))S.cur=S.classes[0]?S.classes[0].id:null;const c=cls();if(c&&!c.tests.find(t=>t.id===S.test))S.test=c.tests.length?c.tests[c.tests.length-1].id:null;if(!c)S.test=null}
+function undo(){if(!H.u.length)return;H.r.push(H.last);H.last=H.u.pop();H.typing=false;S.classes=JSON.parse(H.last);fixSel();render();updU()}
+function redo(){if(!H.r.length)return;H.u.push(H.last);H.last=H.r.pop();H.typing=false;S.classes=JSON.parse(H.last);fixSel();render();updU()}
 if(!S.cur&&S.classes.length)S.cur=S.classes[0].id;
 if(cls()&&!S.test&&cls().tests.length)S.test=cls().tests[cls().tests.length-1].id;
 render();
