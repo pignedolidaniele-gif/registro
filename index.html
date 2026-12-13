@@ -54,6 +54,9 @@ td input.sm{width:70px}
 #sg button.on,#sg button:hover{background:var(--ac2)}
 button:disabled{opacity:.4;cursor:default}
 td .chip.ghost{opacity:0}tr:hover .chip.ghost{opacity:.7}
+.sec{border-left:2px solid var(--bd)}
+.seg.on{background:var(--ac2);color:var(--ac);border-color:var(--ac)}
+.chip.r{cursor:default}
 </style>
 </head>
 <body>
@@ -116,7 +119,7 @@ const dp=(t,s)=>{const o=(t.dsaP&&t.dsaP[s.id])||{};return {psuf:o.psuf??t.psuf,
 const votoS=(t,s)=>voto(s.dsa?{...t,...dp(t,s)}:t,num(t.scores[s.id]??""));
 const refresh=()=>{const t=tst(),c=cls();if(!t||!c)return;c.students.forEach(s=>{const v=votoS(t,s);const cell=$("v-"+s.id);if(cell)cell.textContent=v===null?"":fmt(v)})};
 
-const tabsH=a=>`<div class="tabs"><button class="tab ${a==="scritte"?"on":""}" data-tab="scritte">Scritte</button><button class="tab ${a==="orali"?"on":""}" data-tab="orali">Orali</button><button class="tab" disabled>Riepilogo</button></div>`;
+const tabsH=a=>`<div class="tabs"><button class="tab ${a==="scritte"?"on":""}" data-tab="scritte">Scritte</button><button class="tab ${a==="orali"?"on":""}" data-tab="orali">Orali</button><button class="tab ${a==="riepilogo"?"on":""}" data-tab="riepilogo">Riepilogo</button></div>`;
 
 function render(){
   sgHide();save();
@@ -124,6 +127,33 @@ function render(){
   const c=cls(),m=$("main");
   if(!c){m.innerHTML=`<p class="mu">Crea una classe per iniziare.</p>`;return}
   const t=tst();
+  if(S.tab==="riepilogo"){
+    const rf=S.rf||"tutte",ws=rf!=="orali",wo=rf!=="scritte";
+    const st=[...c.students].sort((a,b)=>a.name.localeCompare(b.name,"it"));
+    const T=[...c.tests].sort((a,b)=>(a.date||"").localeCompare(b.date||"")),G=c.gruppi||[],O=c.orali||[];
+    const avg=a=>{let n=0,d=0;a.forEach(([v,p])=>{n+=v*p;d+=p});return d?n/d:null};
+    const R=st.map(x=>{
+      const it=[];
+      const cs=ws?T.map(t=>{const v=votoS(t,x);if(v!==null)it.push([v,t.weight??1]);return v}):[];
+      const os=wo?O.filter(r=>r.sid===x.id&&r.voto!=null).sort((p,q)=>(p.date||"").localeCompare(q.date||"")):[];
+      os.forEach(r=>it.push([r.voto,r.peso??1]));
+      const gs=wo?G.map(g=>{const v=g.voti[x.id];if(v!=null)it.push([v,g.peso??1]);return v==null?null:{v,id:g.id}}):[];
+      return {x,cs,os,gs,m:avg(it)};
+    });
+    const nC=(ws?T.length:0)+(wo?1+G.length:0);
+    const ms=R.map(r=>r.m).filter(v=>v!==null),cm=ms.length?ms.reduce((a,b)=>a+b,0)/ms.length:null;
+    const seg=(k,l)=>`<button class="seg ${rf===k?"on":""}" data-rf="${k}">${l}</button>`;
+    const th=(ws?T.map(t=>`<th title="Peso ${dvf(t.weight??1)}">${esc(t.title||"Verifica")}${t.date?`<br><small>${dIT(t.date)}</small>`:""}</th>`).join(""):"")+
+      (wo?`<th class="sec">Orali</th>`+G.map(g=>`<th title="Peso ${dvf(g.peso??1)}">${esc(g.title)}${g.date?`<br><small>${dIT(g.date)}</small>`:""}</th>`).join(""):"")+`<th class="sec">Media pesata</th>`;
+    const body=R.map(r=>`<tr><td>${esc(r.x.name)}${r.x.dsa?'<span class="dsa">DSA</span>':""}</td>`+
+      r.cs.map(v=>`<td>${v===null?"":fmt(v)}</td>`).join("")+
+      (wo?`<td class="sec">${r.os.map(o=>`<span class="chip r" data-eo="${o.id}">${fmt(o.voto)}</span>`).join("")}</td>`+r.gs.map(g=>`<td>${g?`<span class="chip r" data-gv="${g.id}:${r.x.id}">${fmt(g.v)}</span>`:""}</td>`).join(""):"")+
+      `<td class="v sec">${r.m===null?"":fmt(r.m)}</td></tr>`).join("");
+    m.innerHTML=`<div class="row"><h2 style="margin:0">${esc(c.name)}</h2><button id="ren">Rinomina</button><button id="del">Elimina classe</button></div>`+tabsH("riepilogo")+
+      `<div class="row"><span class="mu">Mostra:</span>${seg("tutte","Scritte e orali")}${seg("scritte","Solo scritte")}${seg("orali","Solo orali")}</div>`+
+      (st.length?`<table><tr><th>Cognome e nome</th>${th}</tr>${body}<tr><td><b>Media classe</b></td>${nC?`<td colspan="${nC}"></td>`:""}<td class="v sec">${cm===null?"":fmt(cm)}</td></tr></table>`:`<p class="mu">Aggiungi prima gli studenti dalla scheda Scritte.</p>`);
+    return;
+  }
   if(S.tab==="orali"){
     const o=c.orali=c.orali||[],G=c.gruppi=c.gruppi||[];
     const st=[...c.students].sort((x,y)=>x.name.localeCompare(y.name,"it"));
@@ -203,6 +233,7 @@ document.addEventListener("click",e=>{
       const d={title:F.title.trim()||"Valutazione",voti,...base()};
       if(F.id)Object.assign(c.gruppi.find(x=>x.id===F.id),d);else c.gruppi.push({id:uid(),...d})}
     fo=null;render()}
+  else if(b.dataset.rf){S.rf=b.dataset.rf;render()}
   else if(b.id==="undo"){undo()}
   else if(b.id==="redo"){redo()}
   else if(b.id==="exp"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"}));a.download="registro-backup-"+new Date().toISOString().slice(0,10)+".json";a.click()}
