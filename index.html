@@ -7,7 +7,8 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📒</text></svg>">
 <style>
 :root{--bg:#f6f6f4;--card:#fff;--tx:#1c1c1a;--mu:#4f4f49;--bd:#dcdcd6;--ac:#2f5d8a;--ac2:#e6eef6}
-@media(prefers-color-scheme:dark){:root{--bg:#1b1b1a;--card:#262625;--tx:#ecece8;--mu:#c4c4ba;--bd:#3c3c39;--ac:#7fb0e0;--ac2:#2a3947}}
+:root{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1b1b1a;--card:#262625;--tx:#ecece8;--mu:#c4c4ba;--bd:#3c3c39;--ac:#7fb0e0;--ac2:#2a3947}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{font:14px -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;background:var(--bg);color:var(--tx);display:flex}
@@ -62,10 +63,10 @@ td .chip.ghost{opacity:0}tr:hover .chip.ghost{opacity:.7}
 .g,td.g{background:#dff3e3;color:#1e6b34}
 .r1,td.r1{background:#fbe3e1;color:#a33a32}
 .r2,td.r2{background:#f4b9b4;color:#7d1810}
-@media(prefers-color-scheme:dark){.g,td.g{background:#1f3d2a;color:#8fd9a5}.r1,td.r1{background:#4a2a28;color:#f0a8a2}.r2,td.r2{background:#6e2823;color:#ffc4be}}
+:root[data-theme=dark] .g,:root[data-theme=dark] td.g{background:#1f3d2a;color:#8fd9a5}:root[data-theme=dark] .r1,:root[data-theme=dark] td.r1{background:#4a2a28;color:#f0a8a2}:root[data-theme=dark] .r2,:root[data-theme=dark] td.r2{background:#6e2823;color:#ffc4be}
 button.dsa{border:0;padding:1px 6px;cursor:pointer}
 :root{--c1:#2f6fb0;--c2:#d9822b}
-@media(prefers-color-scheme:dark){:root{--c1:#6aa6e8;--c2:#f0a05a}}
+:root[data-theme=dark]{--c1:#6aa6e8;--c2:#f0a05a}
 .ax{stroke:var(--bd)}.ax6{stroke:var(--mu);stroke-dasharray:4 4}
 .lb{fill:var(--mu);font-size:11px}
 .p1{fill:var(--c1)}.p2{fill:var(--c2)}
@@ -83,6 +84,8 @@ button.dsa{border:0;padding:1px 6px;cursor:pointer}
   <button id="exp">Salva backup</button>
   <button id="imp">Ripristina backup</button>
   <input type="file" id="file" accept=".json" hidden>
+  <div id="bk"></div>
+  <button id="thm">◐ Tema</button>
 </aside>
 <main id="main"></main>
 
@@ -193,7 +196,8 @@ function render(){
   if(S.tab==="riepilogo"){
     const rf=S.rf||"tutte",ws=rf!=="orali",wo=rf!=="scritte";
     const st=[...c.students].sort((a,b)=>a.name.localeCompare(b.name,"it"));
-    const T=[...c.tests].sort((a,b)=>(a.date||"").localeCompare(b.date||"")),G=c.gruppi||[],O=c.orali||[];
+    const rp=S.rp||"anno",inP=d=>{if(rp==="anno")return true;if(!d)return false;const mo=+d.slice(5,7),dy=+d.slice(8,10);return rp==="tri"?(mo>=8&&(mo<12||dy<=23)):(mo>=1&&mo<=7)};
+    const T=c.tests.filter(t=>inP(t.date)).sort((a,b)=>(a.date||"").localeCompare(b.date||"")),G=(c.gruppi||[]).filter(g=>inP(g.date)),O=(c.orali||[]).filter(r=>inP(r.date));
     const avg=a=>{let n=0,d=0;a.forEach(([v,p])=>{n+=v*p;d+=p});return d?n/d:null};
     const R=st.map(x=>{
       const it=[];
@@ -205,6 +209,7 @@ function render(){
     });
     const nC=(ws?T.length:0)+(wo?1+G.length:0);
     const ms=R.map(r=>r.m).filter(v=>v!==null),cm=ms.length?ms.reduce((a,b)=>a+b,0)/ms.length:null;
+    const sp=(k,l)=>`<button class="seg ${rp===k?"on":""}" data-rp="${k}">${l}</button>`;
     const seg=(k,l)=>`<button class="seg ${rf===k?"on":""}" data-rf="${k}">${l}</button>`;
     const th=(ws?T.map(t=>`<th title="Peso ${dvf(t.weight??1)}">${esc(tl(c,t))}${t.date?`<br><small>${dIT(t.date)}</small>`:""}</th>`).join(""):"")+
       (wo?`<th class="sec">Orali</th>`+G.map(g=>`<th title="Peso ${dvf(g.peso??1)}">${esc(g.title)}${g.date?`<br><small>${dIT(g.date)}</small>`:""}</th>`).join(""):"")+`<th class="sec">Media pesata</th>`;
@@ -213,6 +218,7 @@ function render(){
       (wo?`<td class="sec">${r.os.map(o=>`<span class="chip r ${vc(o.voto)}" data-eo="${o.id}">${fmt(o.voto)}</span>`).join("")}</td>`+r.gs.map(g=>`<td>${g?`<span class="chip r ${vc(g.v)}" data-gv="${g.id}:${r.x.id}">${fmt(g.v)}</span>`:""}</td>`).join(""):"")+
       `<td class="v sec ${vc(r.m)}">${r.m===null?"":fmt(r.m)}</td></tr>`).join("");
     m.innerHTML=`<div class="row"><h2 style="margin:0">${esc(c.name)}</h2><button id="ren">Rinomina</button><button id="del">Elimina classe</button></div>`+tabsH("riepilogo")+
+      `<div class="row"><span class="mu">Periodo:</span>${sp("anno","Tutto l'anno")}${sp("tri","Trimestre (fino al 23 dic.)")}${sp("penta","Pentamestre (dal 1 gen.)")}</div>`+
       `<div class="row"><span class="mu">Mostra:</span>${seg("tutte","Scritte e orali")}${seg("scritte","Solo scritte")}${seg("orali","Solo orali")}</div>`+
       (st.length?`<table><tr><th>Cognome e nome</th>${th}</tr>${body}</table>`:`<p class="mu">Aggiungi prima gli studenti dalla scheda Scritte.</p>`);
     return;
@@ -303,6 +309,10 @@ document.addEventListener("click",e=>{
   else if(b.dataset.back){stu=null;render()}
   else if(b.dataset.rn){const x=cls().students.find(z=>z.id===b.dataset.rn);const n=x&&prompt("Cognome e nome:",x.name);if(n&&n.trim()){x.name=n.trim();render()}}
   else if(b.dataset.rf){S.rf=b.dataset.rf;render()}
+  else if(b.id==="thm"){tema={auto:"light",light:"dark",dark:"auto"}[tema];try{localStorage.setItem(THK,tema)}catch(e){}applyTema()}
+  else if(b.id==="bkpick"){bkPick()}
+  else if(b.id==="bkre"){bkCheck(true)}
+  else if(b.dataset.rp){S.rp=b.dataset.rp;render()}
   else if(b.id==="undo"){undo()}
   else if(b.id==="redo"){redo()}
   else if(b.id==="exp"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"}));a.download="registro-backup-"+new Date().toISOString().slice(0,10)+".json";a.click()}
@@ -363,20 +373,57 @@ document.addEventListener("mouseover",e=>{
     d.innerHTML=`<b>${r.date?dIT(r.date):"senza data"}</b><br>Peso: ${dvf(r.peso)||"1"}${gg?"<br>"+esc(r.title):(r.nota?"<br>"+esc(r.nota):"")}`;document.body.appendChild(d)},1000);
 });
 document.addEventListener("mouseout",e=>{if(e.target.closest&&e.target.closest("[data-eo],[data-g],[data-gv]")){clearTimeout(tipT);const d=$("tip");if(d)d.remove()}});
+const THK="registro-tema";let tema="auto";try{tema=localStorage.getItem(THK)||"auto"}catch(e){}
+const mq=window.matchMedia?window.matchMedia("(prefers-color-scheme: dark)"):{matches:false,addEventListener(){}};
+function applyTema(){document.documentElement.dataset.theme=tema==="auto"?(mq.matches?"dark":"light"):tema;const b=$("thm");if(b)b.textContent="◐ Tema: "+({auto:"Auto",light:"Chiaro",dark:"Scuro"})[tema]}
+mq.addEventListener("change",applyTema);applyTema();
+
+// backup automatico in una cartella scelta (solo browser con accesso alle cartelle, es. Chrome)
+const BK={h:null,ok:false,t:null};
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open("registro-db",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const kvGet=async k=>{const db=await idb();return new Promise((res,rej)=>{const q=db.transaction("kv").objectStore("kv").get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})};
+const kvSet=async(k,v)=>{const db=await idb();return new Promise((res,rej)=>{const t=db.transaction("kv","readwrite");t.objectStore("kv").put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})};
+function setBk(msg){const e=$("bk");if(!e)return;e.innerHTML=`<div class="mu" style="font-size:12px;margin-bottom:4px">${esc(msg)}</div>`+(BK.h&&!BK.ok?`<button id="bkre">Riattiva backup</button> `:"")+(window.showDirectoryPicker?`<button id="bkpick">${BK.h?"Cambia cartella":"Backup automatico…"}</button>`:"")}
+async function bkCheck(ask){
+  try{let p=await BK.h.queryPermission({mode:"readwrite"});if(p!=="granted"&&ask)p=await BK.h.requestPermission({mode:"readwrite"});BK.ok=p==="granted"}catch(e){BK.ok=false}
+  setBk(BK.ok?"Backup automatico attivo: cartella "+BK.h.name:"Backup automatico da riattivare (cartella "+BK.h.name+")");
+  if(BK.ok)bkWrite();
+}
+async function bkInit(){
+  if(!window.showDirectoryPicker){setBk("Backup automatico non disponibile in questo browser");return}
+  try{BK.h=await kvGet("bkdir")}catch(e){}
+  if(!BK.h){setBk("Backup automatico non attivo");return}
+  bkCheck(false);
+}
+async function bkPick(){
+  try{BK.h=await window.showDirectoryPicker({mode:"readwrite"})}catch(e){return}
+  try{await kvSet("bkdir",BK.h)}catch(e){}
+  bkCheck(true);
+}
+function bkSoon(){if(!BK.ok)return;clearTimeout(BK.t);BK.t=setTimeout(bkWrite,4000)}
+async function bkWrite(){
+  if(!BK.ok||!BK.h)return;
+  try{
+    const json=JSON.stringify(S),now=new Date(),day=now.toISOString().slice(0,10);
+    for(const n of ["registro-backup.json","registro-backup-"+day+".json"]){const f=await BK.h.getFileHandle(n,{create:true}),w=await f.createWritable();await w.write(json);await w.close()}
+    setBk("Backup automatico attivo: cartella "+BK.h.name+" (salvato alle "+now.toTimeString().slice(0,5)+")");
+  }catch(e){BK.ok=false;setBk("Backup automatico non riuscito: riattivalo")}
+}
+
 const H={u:[],r:[],last:JSON.stringify(S.classes),ts:0,typing:false,in:false};
 function updU(){const a=$("undo"),b=$("redo");if(a)a.disabled=!H.u.length;if(b)b.disabled=!H.r.length}
 function commit(typing){
   const cur=JSON.stringify(S.classes);if(cur===H.last)return;
   const now=Date.now();
   if(!(typing&&H.typing&&now-H.ts<1000)){H.u.push(H.last);if(H.u.length>100)H.u.shift()}
-  H.r=[];H.last=cur;H.typing=!!typing;H.ts=now;updU();
+  H.r=[];H.last=cur;H.typing=!!typing;H.ts=now;updU();bkSoon();
 }
 function fixSel(){fo=null;stu=null;adding=false;if(!S.classes.find(c=>c.id===S.cur))S.cur=S.classes[0]?S.classes[0].id:null;const c=cls();if(c&&!c.tests.find(t=>t.id===S.test))S.test=lastT(c);if(!c)S.test=null}
-function undo(){if(!H.u.length)return;H.r.push(H.last);H.last=H.u.pop();H.typing=false;S.classes=JSON.parse(H.last);fixSel();render();updU()}
-function redo(){if(!H.r.length)return;H.u.push(H.last);H.last=H.r.pop();H.typing=false;S.classes=JSON.parse(H.last);fixSel();render();updU()}
+function undo(){if(!H.u.length)return;H.r.push(H.last);H.last=H.u.pop();H.typing=false;S.classes=JSON.parse(H.last);fixSel();render();updU();bkSoon()}
+function redo(){if(!H.r.length)return;H.u.push(H.last);H.last=H.r.pop();H.typing=false;S.classes=JSON.parse(H.last);fixSel();render();updU();bkSoon()}
 if(!S.cur&&S.classes.length)S.cur=S.classes[0].id;
 if(cls()&&!S.test&&cls().tests.length)S.test=lastT(cls());
-render();
+render();bkInit();
 </script>
 </body>
 </html>
