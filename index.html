@@ -132,7 +132,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 // voto: retta (pmin,vmin)->(psuf,6), poi (psuf,6)->(pmax,vmax); arrotondato al quarto
 function voto(t,p){
   if(p===null)return null;
-  const {pmin,psuf,pmax,vmin,vmax}=t;
+  const {psuf,pmax,vmin,vmax}=t,pmin=0;
   if([pmin,psuf,pmax,vmin,vmax].some(x=>x===null||isNaN(x)))return null;
   p=Math.min(Math.max(p,pmin),pmax);
   let v;
@@ -251,7 +251,7 @@ function render(){
     h+=`<div class="row">
       <label>Titolo<input data-k="title" class="w" value="${esc(t.title)}"></label>
       <label>Data<input data-k="date" type="date" class="w" value="${esc(t.date)}"></label>
-      ${f("weight","Peso")}${f("vmax","Voto max")}${f("vmin","Voto min")}${f("pmin","Punteggio min")}${f("psuf","Punteggio sufficienza")}${f("pmax","Punteggio max")}</div>`;
+      ${f("weight","Peso")}${f("vmax","Voto max")}${f("vmin","Voto min")}${f("psuf","Punteggio sufficienza")}${f("pmax","Punteggio max")}</div>`;
     const st=[...c.students].sort((a,b)=>a.name.localeCompare(b.name,"it"));
     const hasD=c.students.some(s=>s.dsa&&dsaOpen.has(s.id));
     const vals=st.map(x=>votoS(t,x)),mp=mean(st.map(x=>num(t.scores[x.id]??"")).filter(v=>v!==null)),mv=mean(vals.filter(v=>v!==null));
@@ -323,6 +323,10 @@ function inH(e){
   else if(el.dataset.s){t.scores[el.dataset.s]=el.value;save();refresh()}
 }
 document.addEventListener("keydown",e=>{
+  if((e.key==="ArrowDown"||e.key==="ArrowUp")&&e.target.dataset&&(e.target.dataset.s!==undefined||e.target.dataset.d)){
+    const q=e.target.dataset.d?`input[data-d="${e.target.dataset.d}"]`:"input[data-s]";
+    const all=[...document.querySelectorAll(q)],n=all[all.indexOf(e.target)+(e.key==="ArrowDown"?1:-1)];
+    e.preventDefault();if(n){n.focus();n.select()}return}
   if(e.key==="Escape"&&$("tasNo")){$("tasNo").click();return}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();e.shiftKey?redo():undo();return}
   if(fo){
