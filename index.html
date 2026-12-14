@@ -64,6 +64,13 @@ td .chip.ghost{opacity:0}tr:hover .chip.ghost{opacity:.7}
 .r2,td.r2{background:#f4b9b4;color:#7d1810}
 @media(prefers-color-scheme:dark){.g,td.g{background:#1f3d2a;color:#8fd9a5}.r1,td.r1{background:#4a2a28;color:#f0a8a2}.r2,td.r2{background:#6e2823;color:#ffc4be}}
 button.dsa{border:0;padding:1px 6px;cursor:pointer}
+:root{--c1:#2f6fb0;--c2:#d9822b}
+@media(prefers-color-scheme:dark){:root{--c1:#6aa6e8;--c2:#f0a05a}}
+.ax{stroke:var(--bd)}.ax6{stroke:var(--mu);stroke-dasharray:4 4}
+.lb{fill:var(--mu);font-size:11px}
+.p1{fill:var(--c1)}.p2{fill:var(--c2)}
+.l1{stroke:var(--c1);fill:none;stroke-opacity:.4;stroke-width:1.5}.l2{stroke:var(--c2);fill:none;stroke-opacity:.4;stroke-width:1.5}
+.lg{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 12px}
 </style>
 </head>
 <body>
@@ -84,7 +91,7 @@ const KEY="registro-v1";
 let S={classes:[],cur:null,test:null};
 try{const r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){}
 const save=()=>{commit(H.in);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
-let adding=false,fo=null,tipT=null;
+let adding=false,fo=null,tipT=null,stu=null;
 const sg={i:-1};
 function sgHide(){const d=$("sg");if(d)d.remove();sg.i=-1}
 function sgShow(inp){
@@ -151,6 +158,35 @@ function render(){
   const c=cls(),m=$("main");
   if(!c){m.innerHTML=`<p class="mu">Crea una classe per iniziare.</p>`;return}
   const t=tst();
+  if(stu&&!c.students.find(z=>z.id===stu))stu=null;
+  if(stu){
+    const x=c.students.find(z=>z.id===stu);
+    const E=[];
+    c.tests.forEach(t2=>{const v=votoS(t2,x);if(v!==null)E.push({d:t2.date||"",k:"s",sub:"Scritta",tit:tl(c,t2),peso:t2.weight??1,v})});
+    (c.orali||[]).filter(r=>r.sid===x.id&&r.voto!=null).forEach(r=>E.push({d:r.date||"",k:"o",sub:"Orale",tit:r.nota||"Orale",peso:r.peso??1,v:r.voto}));
+    (c.gruppi||[]).forEach(g=>{const v=g.voti[x.id];if(v!=null)E.push({d:g.date||"",k:"o",sub:"Orale di gruppo",tit:g.title,peso:g.peso??1,v})});
+    E.sort((a,b)=>a.d.localeCompare(b.d));
+    const avg=a=>{let n=0,d=0;a.forEach(e=>{n+=e.v*e.peso;d+=e.peso});return d?n/d:null};
+    const mm=(l,v)=>`<span class="mu">${l}</span> <span class="chip r ${vc(v)}">${v===null?"—":fmt(v)}</span>`;
+    const P=E.filter(e=>e.d);let ch;
+    if(!P.length)ch=`<p class="mu">Nessuna prova con data da mostrare nel grafico.</p>`;
+    else{
+      const W=720,H=300,L=38,R=18,T=14,B=34,ts=P.map(e=>Date.parse(e.d)),t0=Math.min(...ts),t1=Math.max(...ts);
+      const X=tt=>t1===t0?(L+W-R)/2:L+(tt-t0)/(t1-t0)*(W-L-R),Y=v=>T+(10-v)/10*(H-T-B);
+      const p2=n=>String(n).padStart(2,"0"),fd=tt=>{const q=new Date(tt);return p2(q.getUTCDate())+"/"+p2(q.getUTCMonth()+1)+"/"+String(q.getUTCFullYear()).slice(2)};
+      let g="";
+      [0,2,4,6,8,10].forEach(v=>{g+=`<line class="${v===6?"ax6":"ax"}" x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="lb" x="${L-8}" y="${Y(v)+4}" text-anchor="end">${v}</text>`});
+      (t1===t0?[t0]:[0,1,2,3,4].map(i=>t0+(t1-t0)*i/4)).forEach(tt=>{g+=`<text class="lb" x="${X(tt)}" y="${H-12}" text-anchor="middle">${fd(tt)}</text>`});
+      ["s","o"].forEach((k,i)=>{const q=P.filter(e=>e.k===k);if(q.length>1)g+=`<polyline class="l${i+1}" points="${q.map(e=>X(Date.parse(e.d))+","+Y(e.v)).join(" ")}"/>`});
+      P.forEach(e=>{g+=`<circle class="p${e.k==="s"?1:2}" cx="${X(Date.parse(e.d))}" cy="${Y(e.v)}" r="5"><title>${esc(e.tit)} · ${dIT(e.d)} · ${fmt(e.v)} · peso ${dvf(e.peso)}</title></circle>`});
+      ch=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:760px;background:var(--card);border:1px solid var(--bd);border-radius:8px">${g}</svg>`+
+         `<div class="mu" style="margin:6px 0 14px">Voti nel tempo<span class="lg" style="background:var(--c1)"></span>Scritte<span class="lg" style="background:var(--c2)"></span>Orali<span class="mu" style="margin-left:12px">(linea tratteggiata = 6)</span></div>`;
+    }
+    m.innerHTML=`<div class="row"><button data-back="1">← Elenco</button><h2 style="margin:0">${esc(x.name)}</h2>${x.dsa?'<span class="dsa">DSA</span>':""}<span class="mu">${esc(c.name)}</span></div>`+
+      `<div class="row">${mm("Media pesata",avg(E))}${mm("Scritte",avg(E.filter(e=>e.k==="s")))}${mm("Orali",avg(E.filter(e=>e.k==="o")))}</div>`+
+      (E.length?ch+`<table><tr><th>Data</th><th>Tipo</th><th>Prova</th><th>Peso</th><th>Voto</th></tr>`+E.map(e=>`<tr><td>${dIT(e.d)}</td><td>${e.sub}</td><td>${esc(e.tit)}</td><td>${dvf(e.peso)}</td><td class="v ${vc(e.v)}">${fmt(e.v)}</td></tr>`).join("")+`</table>`:`<p class="mu">Nessun voto ancora.</p>`);
+    return;
+  }
   if(S.tab==="riepilogo"){
     const rf=S.rf||"tutte",ws=rf!=="orali",wo=rf!=="scritte";
     const st=[...c.students].sort((a,b)=>a.name.localeCompare(b.name,"it"));
@@ -169,7 +205,7 @@ function render(){
     const seg=(k,l)=>`<button class="seg ${rf===k?"on":""}" data-rf="${k}">${l}</button>`;
     const th=(ws?T.map(t=>`<th title="Peso ${dvf(t.weight??1)}">${esc(tl(c,t))}${t.date?`<br><small>${dIT(t.date)}</small>`:""}</th>`).join(""):"")+
       (wo?`<th class="sec">Orali</th>`+G.map(g=>`<th title="Peso ${dvf(g.peso??1)}">${esc(g.title)}${g.date?`<br><small>${dIT(g.date)}</small>`:""}</th>`).join(""):"")+`<th class="sec">Media pesata</th>`;
-    const body=R.map(r=>`<tr><td>${esc(r.x.name)}${r.x.dsa?'<span class="dsa">DSA</span>':""}</td>`+
+    const body=R.map(r=>`<tr data-sid="${r.x.id}"><td>${esc(r.x.name)}${r.x.dsa?'<span class="dsa">DSA</span>':""}</td>`+
       r.cs.map(v=>`<td class="${vc(v)}">${v===null?"":fmt(v)}</td>`).join("")+
       (wo?`<td class="sec">${r.os.map(o=>`<span class="chip r ${vc(o.voto)}" data-eo="${o.id}">${fmt(o.voto)}</span>`).join("")}</td>`+r.gs.map(g=>`<td>${g?`<span class="chip r ${vc(g.v)}" data-gv="${g.id}:${r.x.id}">${fmt(g.v)}</span>`:""}</td>`).join(""):"")+
       `<td class="v sec ${vc(r.m)}">${r.m===null?"":fmt(r.m)}</td></tr>`).join("");
@@ -231,7 +267,7 @@ function render(){
 
 document.addEventListener("click",e=>{
   clearTimeout(tipT);const tp=$("tip");if(tp)tp.remove();const cm=$("cm");if(cm&&!e.target.closest("#cm"))cm.remove();const b=e.target.closest("button");if(!b)return;
-  if(b.dataset.c){adding=false;fo=null;S.cur=b.dataset.c;const c=cls();S.test=c.tests.length?c.tests[c.tests.length-1].id:null;render()}
+  if(b.dataset.c){adding=false;fo=null;stu=null;S.cur=b.dataset.c;const c=cls();S.test=c.tests.length?c.tests[c.tests.length-1].id:null;render()}
   else if(b.id==="addClass"){const n=prompt("Nome della classe (es. 3A):");if(n&&n.trim()){const c={id:uid(),name:n.trim(),students:[],tests:[]};S.classes.push(c);S.cur=c.id;S.test=null;askStudents(c)}}
   else if(b.id==="ren"){const n=prompt("Nuovo nome:",cls().name);if(n&&n.trim()){cls().name=n.trim();render()}}
   else if(b.id==="del"){if(confirm("Eliminare la classe e tutti i suoi dati?")){S.classes=S.classes.filter(c=>c.id!==S.cur);S.cur=S.classes[0]?.id||null;S.test=null;render()}}
@@ -258,8 +294,11 @@ document.addEventListener("click",e=>{
       const d={title:F.title.trim()||"Valutazione",voti,...base()};
       if(F.id)Object.assign(c.gruppi.find(x=>x.id===F.id),d);else c.gruppi.push({id:uid(),...d})}
     fo=null;render()}
-  else if(b.dataset.st){S.test=b.dataset.st;S.tab="scritte";adding=false;fo=null;render()}
+  else if(b.dataset.st){stu=null;S.test=b.dataset.st;S.tab="scritte";adding=false;fo=null;render()}
   else if(b.dataset.dsat){const k=b.dataset.dsat;if(dsaOpen.has(k))dsaOpen.delete(k);else dsaOpen.add(k);render()}
+  else if(b.dataset.pv){stu=b.dataset.pv;render()}
+  else if(b.dataset.back){stu=null;render()}
+  else if(b.dataset.rn){const x=cls().students.find(z=>z.id===b.dataset.rn);const n=x&&prompt("Cognome e nome:",x.name);if(n&&n.trim()){x.name=n.trim();render()}}
   else if(b.dataset.rf){S.rf=b.dataset.rf;render()}
   else if(b.id==="undo"){undo()}
   else if(b.id==="redo"){redo()}
@@ -305,7 +344,7 @@ document.addEventListener("contextmenu",e=>{
   e.preventDefault();
   const st=cls().students.find(x=>x.id===tr.dataset.sid);
   const m=document.createElement("div");m.id="cm";m.style.left=e.clientX+"px";m.style.top=e.clientY+"px";
-  m.innerHTML=`<button data-dsa="${st.id}">${st.dsa?"Togli DSA":"Segna come DSA"}</button><button data-rm="${st.id}">Elimina studente dall'elenco</button>`;
+  m.innerHTML=`<button data-pv="${st.id}">Prospetto voti</button><button data-rn="${st.id}">Modifica nome</button><button data-dsa="${st.id}">${st.dsa?"Togli DSA":"Segna come DSA"}</button><button data-rm="${st.id}">Elimina studente dall'elenco</button>`;
   document.body.appendChild(m);
 });
 S.classes.forEach(c=>c.tests.forEach(t=>{if(t.dsaPsuf!=null||t.dsaPmax!=null){t.dsaP=t.dsaP||{};c.students.filter(s=>s.dsa).forEach(s=>{t.dsaP[s.id]={psuf:t.dsaPsuf,pmax:t.dsaPmax}})}delete t.dsaPsuf;delete t.dsaPmax}));
@@ -325,7 +364,7 @@ function commit(typing){
   if(!(typing&&H.typing&&now-H.ts<1000)){H.u.push(H.last);if(H.u.length>100)H.u.shift()}
   H.r=[];H.last=cur;H.typing=!!typing;H.ts=now;updU();
 }
-function fixSel(){fo=null;adding=false;if(!S.classes.find(c=>c.id===S.cur))S.cur=S.classes[0]?S.classes[0].id:null;const c=cls();if(c&&!c.tests.find(t=>t.id===S.test))S.test=c.tests.length?c.tests[c.tests.length-1].id:null;if(!c)S.test=null}
+function fixSel(){fo=null;stu=null;adding=false;if(!S.classes.find(c=>c.id===S.cur))S.cur=S.classes[0]?S.classes[0].id:null;const c=cls();if(c&&!c.tests.find(t=>t.id===S.test))S.test=c.tests.length?c.tests[c.tests.length-1].id:null;if(!c)S.test=null}
 function undo(){if(!H.u.length)return;H.r.push(H.last);H.last=H.u.pop();H.typing=false;S.classes=JSON.parse(H.last);fixSel();render();updU()}
 function redo(){if(!H.r.length)return;H.u.push(H.last);H.last=H.r.pop();H.typing=false;S.classes=JSON.parse(H.last);fixSel();render();updU()}
 if(!S.cur&&S.classes.length)S.cur=S.classes[0].id;
