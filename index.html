@@ -218,7 +218,7 @@ function render(){
       (wo?`<td class="sec">${r.os.map(o=>`<span class="chip r ${vc(o.voto)}" data-eo="${o.id}">${fmt(o.voto)}</span>`).join("")}</td>`+r.gs.map(g=>`<td>${g?`<span class="chip r ${vc(g.v)}" data-gv="${g.id}:${r.x.id}">${fmt(g.v)}</span>`:""}</td>`).join(""):"")+
       `<td class="v sec ${vc(r.m)}">${r.m===null?"":fmt(r.m)}</td></tr>`).join("");
     m.innerHTML=`<div class="row"><h2 style="margin:0">${esc(c.name)}</h2><button id="ren">Rinomina</button><button id="del">Elimina classe</button></div>`+tabsH("riepilogo")+
-      `<div class="row"><span class="mu">Periodo:</span>${sp("anno","Tutto l'anno")}${sp("tri","Trimestre (fino al 23 dic.)")}${sp("penta","Pentamestre (dal 1 gen.)")}</div>`+
+      `<div class="row"><span class="mu">Periodo:</span>${sp("anno","Tutto l'anno")}${sp("tri","Trimestre")}${sp("penta","Pentamestre")}</div>`+
       `<div class="row"><span class="mu">Mostra:</span>${seg("tutte","Scritte e orali")}${seg("scritte","Solo scritte")}${seg("orali","Solo orali")}</div>`+
       (st.length?`<table><tr><th>Cognome e nome</th>${th}</tr>${body}</table>`:`<p class="mu">Aggiungi prima gli studenti dalla scheda Scritte.</p>`);
     return;
@@ -261,6 +261,7 @@ function render(){
       <label>Titolo<input data-k="title" class="w" value="${esc(t.title)}"></label>
       <label>Data<input data-k="date" type="date" class="w" value="${esc(t.date)}"></label>
       ${f("weight","Peso")}${f("vmax","Voto max")}${f("vmin","Voto min")}${f("psuf","Punteggio sufficienza")}${f("pmax","Punteggio max")}</div>`;
+    h+=`<div class="row"><span class="mu">PDF della prova:</span>`+(t.pdf?`<button data-pdfopen="1" title="Apri il PDF">📄 ${esc(t.pdf)}</button><button data-pdfrm="1">Rimuovi</button>`:`<button data-pdfadd="1">Allega PDF</button>`)+`<input type="file" id="pdfIn" accept="application/pdf" hidden></div>`;
     const st=[...c.students].sort((a,b)=>a.name.localeCompare(b.name,"it"));
     const hasD=c.students.some(s=>s.dsa&&dsaOpen.has(s.id));
     const vals=st.map(x=>votoS(t,x)),mp=mean(st.map(x=>num(t.scores[x.id]??"")).filter(v=>v!==null)),mv=mean(vals.filter(v=>v!==null));
@@ -310,17 +311,20 @@ document.addEventListener("click",e=>{
   else if(b.dataset.rn){const x=cls().students.find(z=>z.id===b.dataset.rn);const n=x&&prompt("Cognome e nome:",x.name);if(n&&n.trim()){x.name=n.trim();render()}}
   else if(b.dataset.rf){S.rf=b.dataset.rf;render()}
   else if(b.id==="thm"){tema={auto:"light",light:"dark",dark:"auto"}[tema];try{localStorage.setItem(THK,tema)}catch(e){}applyTema()}
-  else if(b.id==="bkpick"){bkPick()}
-  else if(b.id==="bkre"){bkCheck(true)}
+  else if(b.id==="bkpick"){bkPick().then(ok=>{if(ok)setBk("Cartella di backup: "+BK.h.name)})}
   else if(b.dataset.rp){S.rp=b.dataset.rp;render()}
+  else if(b.dataset.pdfadd){$("pdfIn").click()}
+  else if(b.dataset.pdfopen){const t=tst();kvGet(t.id,"pdf").then(r=>{if(!r||!r.blob){alert("Il PDF non è presente in questo browser. Rimuovilo e allegalo di nuovo.");return}window.open(URL.createObjectURL(r.blob),"_blank")}).catch(()=>alert("Impossibile aprire il PDF"))}
+  else if(b.dataset.pdfrm){if(confirm("Rimuovere il PDF da questa verifica?")){const t=tst();kvDel(t.id,"pdf").catch(()=>{});t.pdf=null;render()}}
   else if(b.id==="undo"){undo()}
   else if(b.id==="redo"){redo()}
-  else if(b.id==="exp"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"}));a.download="registro-backup-"+new Date().toISOString().slice(0,10)+".json";a.click()}
+  else if(b.id==="exp"){bkSave()}
   else if(b.id==="imp"){$("file").click()}
 });
 document.addEventListener("change",e=>{
   const el=e.target;
   if(el.dataset.fv||el.dataset.f==="voto"){sgHide();const n=num(el.value);if(n!==null){el.value=fmt(snap(n));if(el.dataset.fv)fo.voti[el.dataset.fv]=el.value;else fo.voto=el.value}}
+  else if(el.id==="pdfIn"){const f=el.files[0],t=tst();if(!f||!t)return;kvSet(t.id,{name:f.name,blob:f},"pdf").then(()=>{t.pdf=f.name;render()}).catch(()=>alert("Non riesco a salvare il PDF in questo browser"));el.value=""}
   else if(el.id==="selT"){S.test=el.value;render()}
   else if(el.id==="file"){const f=el.files[0];if(!f)return;f.text().then(x=>{try{const d=JSON.parse(x);if(!Array.isArray(d.classes))throw 0;if(confirm("Sostituire i dati attuali con il backup?")){S=d;render()}}catch(_){alert("File non valido")}});el.value=""}
 });
@@ -378,36 +382,51 @@ const mq=window.matchMedia?window.matchMedia("(prefers-color-scheme: dark)"):{ma
 function applyTema(){document.documentElement.dataset.theme=tema==="auto"?(mq.matches?"dark":"light"):tema;const b=$("thm");if(b)b.textContent="◐ Tema: "+({auto:"Auto",light:"Chiaro",dark:"Scuro"})[tema]}
 mq.addEventListener("change",applyTema);applyTema();
 
-// backup automatico in una cartella scelta (solo browser con accesso alle cartelle, es. Chrome)
-const BK={h:null,ok:false,t:null};
-const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open("registro-db",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
-const kvGet=async k=>{const db=await idb();return new Promise((res,rej)=>{const q=db.transaction("kv").objectStore("kv").get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})};
-const kvSet=async(k,v)=>{const db=await idb();return new Promise((res,rej)=>{const t=db.transaction("kv","readwrite");t.objectStore("kv").put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})};
-function setBk(msg){const e=$("bk");if(!e)return;e.innerHTML=`<div class="mu" style="font-size:12px;margin-bottom:4px">${esc(msg)}</div>`+(BK.h&&!BK.ok?`<button id="bkre">Riattiva backup</button> `:"")+(window.showDirectoryPicker?`<button id="bkpick">${BK.h?"Cambia cartella":"Backup automatico…"}</button>`:"")}
-async function bkCheck(ask){
-  try{let p=await BK.h.queryPermission({mode:"readwrite"});if(p!=="granted"&&ask)p=await BK.h.requestPermission({mode:"readwrite"});BK.ok=p==="granted"}catch(e){BK.ok=false}
-  setBk(BK.ok?"Backup automatico attivo: cartella "+BK.h.name:"Backup automatico da riattivare (cartella "+BK.h.name+")");
-  if(BK.ok)bkWrite();
-}
+// backup in una cartella scelta una sola volta (solo browser con accesso alle cartelle, es. Chrome) + archivio dei PDF
+const BK={h:null};
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open("registro-db",2);r.onupgradeneeded=()=>{const d=r.result;["kv","pdf"].forEach(n=>{if(!d.objectStoreNames.contains(n))d.createObjectStore(n)})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const kvGet=async(k,st="kv")=>{const db=await idb();return new Promise((res,rej)=>{const q=db.transaction(st).objectStore(st).get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})};
+const kvSet=async(k,v,st="kv")=>{const db=await idb();return new Promise((res,rej)=>{const t=db.transaction(st,"readwrite");t.objectStore(st).put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})};
+const kvDel=async(k,st="kv")=>{const db=await idb();return new Promise((res,rej)=>{const t=db.transaction(st,"readwrite");t.objectStore(st).delete(k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})};
+function setBk(msg){const e=$("bk");if(!e)return;e.innerHTML=(msg?`<div class="mu" style="font-size:12px;margin-bottom:4px">${esc(msg)}</div>`:"")+(BK.h?`<button id="bkpick">Cambia cartella</button>`:"")}
 async function bkInit(){
-  if(!window.showDirectoryPicker){setBk("Backup automatico non disponibile in questo browser");return}
+  if(!window.showDirectoryPicker){setBk("");return}
   try{BK.h=await kvGet("bkdir")}catch(e){}
-  if(!BK.h){setBk("Backup automatico non attivo");return}
-  bkCheck(false);
+  setBk(BK.h?"Cartella di backup: "+BK.h.name:"Cartella di backup: la scegli al primo salvataggio");
 }
 async function bkPick(){
-  try{BK.h=await window.showDirectoryPicker({mode:"readwrite"})}catch(e){return}
+  try{BK.h=await window.showDirectoryPicker({mode:"readwrite"})}catch(e){return false}
   try{await kvSet("bkdir",BK.h)}catch(e){}
-  bkCheck(true);
+  return true;
 }
-function bkSoon(){if(!BK.ok)return;clearTimeout(BK.t);BK.t=setTimeout(bkWrite,4000)}
-async function bkWrite(){
-  if(!BK.ok||!BK.h)return;
+function bkDownload(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"}));a.download="registro-backup-"+new Date().toISOString().slice(0,10)+".json";a.click()}
+async function bkPdfs(){
+  let n=0;const dir=await BK.h.getDirectoryHandle("pdf-verifiche",{create:true});
+  for(const c of S.classes)for(const t of c.tests){
+    if(!t.pdf)continue;
+    try{
+      const r=await kvGet(t.id,"pdf");if(!r||!r.blob)continue;
+      const name=t.id+"_"+String(r.name||t.pdf).replace(/[\\/:*?"<>|]/g,"_");
+      let skip=false;try{const fh=await dir.getFileHandle(name);skip=(await fh.getFile()).size===r.blob.size}catch(e){}
+      if(!skip){const fh=await dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(r.blob);await w.close()}
+      n++;
+    }catch(e){}
+  }
+  return n;
+}
+async function bkSave(){
+  if(!window.showDirectoryPicker){bkDownload();return}
   try{
-    const json=JSON.stringify(S),now=new Date(),day=now.toISOString().slice(0,10);
-    for(const n of ["registro-backup.json","registro-backup-"+day+".json"]){const f=await BK.h.getFileHandle(n,{create:true}),w=await f.createWritable();await w.write(json);await w.close()}
-    setBk("Backup automatico attivo: cartella "+BK.h.name+" (salvato alle "+now.toTimeString().slice(0,5)+")");
-  }catch(e){BK.ok=false;setBk("Backup automatico non riuscito: riattivalo")}
+    if(!BK.h&&!(await bkPick()))return;
+    let p=await BK.h.queryPermission({mode:"readwrite"});
+    if(p!=="granted")p=await BK.h.requestPermission({mode:"readwrite"});
+    if(p!=="granted"){alert("Il browser non ha concesso l'accesso alla cartella. Riprova, oppure scegli un'altra cartella con «Cambia cartella».");return}
+    const now=new Date(),pd=n=>String(n).padStart(2,"0");
+    const name="registro-backup-"+now.getFullYear()+"-"+pd(now.getMonth()+1)+"-"+pd(now.getDate())+"_"+pd(now.getHours())+pd(now.getMinutes())+".json";
+    const f=await BK.h.getFileHandle(name,{create:true}),w=await f.createWritable();await w.write(JSON.stringify(S));await w.close();
+    let np=0;try{np=await bkPdfs()}catch(e){}
+    setBk("Backup salvato in "+BK.h.name+" alle "+pd(now.getHours())+":"+pd(now.getMinutes())+(np?" (+ "+np+" PDF)":""));
+  }catch(e){alert("Backup non riuscito: "+(e&&e.message||e)+"\nProva a scegliere di nuovo la cartella con «Cambia cartella».")}
 }
 
 const H={u:[],r:[],last:JSON.stringify(S.classes),ts:0,typing:false,in:false};
@@ -416,11 +435,11 @@ function commit(typing){
   const cur=JSON.stringify(S.classes);if(cur===H.last)return;
   const now=Date.now();
   if(!(typing&&H.typing&&now-H.ts<1000)){H.u.push(H.last);if(H.u.length>100)H.u.shift()}
-  H.r=[];H.last=cur;H.typing=!!typing;H.ts=now;updU();bkSoon();
+  H.r=[];H.last=cur;H.typing=!!typing;H.ts=now;updU();
 }
 function fixSel(){fo=null;stu=null;adding=false;if(!S.classes.find(c=>c.id===S.cur))S.cur=S.classes[0]?S.classes[0].id:null;const c=cls();if(c&&!c.tests.find(t=>t.id===S.test))S.test=lastT(c);if(!c)S.test=null}
-function undo(){if(!H.u.length)return;H.r.push(H.last);H.last=H.u.pop();H.typing=false;S.classes=JSON.parse(H.last);fixSel();render();updU();bkSoon()}
-function redo(){if(!H.r.length)return;H.u.push(H.last);H.last=H.r.pop();H.typing=false;S.classes=JSON.parse(H.last);fixSel();render();updU();bkSoon()}
+function undo(){if(!H.u.length)return;H.r.push(H.last);H.last=H.u.pop();H.typing=false;S.classes=JSON.parse(H.last);fixSel();render();updU()}
+function redo(){if(!H.r.length)return;H.u.push(H.last);H.last=H.r.pop();H.typing=false;S.classes=JSON.parse(H.last);fixSel();render();updU()}
 if(!S.cur&&S.classes.length)S.cur=S.classes[0].id;
 if(cls()&&!S.test&&cls().tests.length)S.test=lastT(cls());
 render();bkInit();
