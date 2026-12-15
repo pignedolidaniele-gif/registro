@@ -72,6 +72,11 @@ button.dsa{border:0;padding:1px 6px;cursor:pointer}
 .p1{fill:var(--c1)}.p2{fill:var(--c2)}
 .l1{stroke:var(--c1);fill:none;stroke-opacity:.4;stroke-width:1.5}.l2{stroke:var(--c2);fill:none;stroke-opacity:.4;stroke-width:1.5}
 .lg{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 12px}
+table.stat{background:transparent;border:1px dashed var(--bd);margin-top:20px}
+#pv{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column}
+#pv iframe{flex:1;border:0;width:100%;background:#fff}
+.pvh{display:flex;gap:12px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--bd)}
+#pv a{color:var(--ac)}
 </style>
 </head>
 <body>
@@ -110,12 +115,19 @@ function sgShow(inp){
 document.addEventListener("mousedown",e=>{const b=e.target.closest&&e.target.closest("[data-sgv]");if(!b)return;e.preventDefault();const i=document.activeElement;i.value=b.dataset.sgv;i.dispatchEvent(new Event("input",{bubbles:true}));i.dispatchEvent(new Event("change",{bubbles:true}));sgHide()});
 const snap=n=>Math.min(10,Math.max(0,Math.round(n*4)/4));
 const vc=v=>v==null?"":v>=6?"g":v>=5.25?"r1":"r2";
+const med=a=>{if(!a.length)return null;const x=[...a].sort((p,q)=>p-q),m=x.length>>1;return x.length%2?x[m]:(x[m-1]+x[m])/2};
 const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 const sortedTests=c=>[...c.tests].sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999"));
 const lastT=c=>{const a=sortedTests(c);return a.length?a[a.length-1].id:null};
 const testOpts=c=>sortedTests(c).map(x=>`<option value="${x.id}" ${x.id===S.test?"selected":""}>${esc(tl(c,x))}</option>`).join("");
 const tl=(c,t)=>t.title||"Verifica "+(c.tests.indexOf(t)+1);
 const dsaOpen=new Set();
+function pvClose(){const o=$("pv");if(o){URL.revokeObjectURL(o.dataset.u);o.remove()}}
+function pdfView(blob,name){
+  pvClose();const u=URL.createObjectURL(blob),o=document.createElement("div");o.id="pv";o.dataset.u=u;
+  o.innerHTML=`<div class="pvh"><b>${esc(name||"PDF")}</b><span class="sp"></span><a href="${u}" download="${esc(name||"prova.pdf")}">Scarica</a><button id="pvx">Chiudi</button></div><iframe src="${u}" title="PDF"></iframe>`;
+  document.body.appendChild(o);
+}
 function renderSide(){$("classes").innerHTML=S.classes.map(c=>`<button class="cls ${c.id===S.cur?"on":""}" data-c="${c.id}">${esc(c.name)}</button>`+(c.id===S.cur?sortedTests(c).map(t=>`<button class="cls sub ${t.id===S.test&&S.tab!=="orali"&&S.tab!=="riepilogo"?"on":""}" data-st="${t.id}">${esc(tl(c,t))}</button>`).join(""):"")).join("")}
 function titleLive(t){renderSide();const o=$("selT");if(o)o.innerHTML=testOpts(cls())}
 function askStudents(c){
@@ -153,8 +165,8 @@ const votoS=(t,s)=>voto(s.dsa?{...t,...dp(t,s)}:t,num(t.scores[s.id]??""));
 const refresh=()=>{const t=tst(),c=cls();if(!t||!c)return;
   const vs=[],ps=[];
   c.students.forEach(s=>{const v=votoS(t,s),cell=$("v-"+s.id);if(cell){cell.textContent=v===null?"":fmt(v);cell.className="v "+vc(v)}if(v!==null)vs.push(v);const p=num(t.scores[s.id]??"");if(p!==null)ps.push(p)});
-  const a=mean(ps),b=mean(vs),mp=$("mp"),mv=$("mv");
-  if(mp)mp.textContent=a===null?"":fmt(a);if(mv){mv.textContent=b===null?"":fmt(b);mv.className="v "+vc(b)}};
+  const put=(id,v,col)=>{const e=$(id);if(!e)return;e.textContent=v===null?"":fmt(v);if(col)e.className="v "+vc(v)};
+  put("mp",mean(ps));put("mv",mean(vs),1);put("dp",med(ps));put("dv",med(vs),1)};
 
 const tabsH=a=>`<div class="tabs"><button class="tab ${a==="scritte"?"on":""}" data-tab="scritte">Scritte</button><button class="tab ${a==="orali"?"on":""}" data-tab="orali">Orali</button><button class="tab ${a==="riepilogo"?"on":""}" data-tab="riepilogo">Riepilogo</button></div>`;
 
@@ -264,12 +276,14 @@ function render(){
     h+=`<div class="row"><span class="mu">PDF della prova:</span>`+(t.pdf?`<button data-pdfopen="1" title="Apri il PDF">📄 ${esc(t.pdf)}</button><button data-pdfrm="1">Rimuovi</button>`:`<button data-pdfadd="1">Allega PDF</button>`)+`<input type="file" id="pdfIn" accept="application/pdf" hidden></div>`;
     const st=[...c.students].sort((a,b)=>a.name.localeCompare(b.name,"it"));
     const hasD=c.students.some(s=>s.dsa&&dsaOpen.has(s.id));
-    const vals=st.map(x=>votoS(t,x)),mp=mean(st.map(x=>num(t.scores[x.id]??"")).filter(v=>v!==null)),mv=mean(vals.filter(v=>v!==null));
+    const vals=st.map(x=>votoS(t,x)),mp=mean(st.map(x=>num(t.scores[x.id]??"")).filter(v=>v!==null)),mv=mean(vals.filter(v=>v!==null)),dpv=med(st.map(x=>num(t.scores[x.id]??"")).filter(v=>v!==null)),dvv=med(vals.filter(v=>v!==null));
     h+=`<table><tr><th>Cognome e nome</th><th>Punteggio</th><th>Voto previsto</th>`+(hasD?`<th class="gap"></th><th>Pt sufficienza</th><th>Pt max</th>`:"")+`</tr>`+
       st.map((x,i)=>{const v=vals[i],d=dp(t,x);
         const dc=hasD?`<td class="gap"></td>`+(x.dsa&&dsaOpen.has(x.id)?`<td><input class="sm" data-d="psuf" data-sid="${x.id}" value="${dvf(d.psuf)}"></td><td><input class="sm" data-d="pmax" data-sid="${x.id}" value="${dvf(d.pmax)}"></td>`:`<td></td><td></td>`):"";
         return `<tr data-sid="${x.id}"><td>${esc(x.name)}${x.dsa?`<button class="dsa" data-dsat="${x.id}" title="Mostra/nascondi parametri DSA">DSA</button>`:""}</td><td><input data-s="${x.id}" value="${t.scores[x.id]??""}"></td><td class="v ${vc(v)}" id="v-${x.id}">${v===null?"":fmt(v)}</td>${dc}</tr>`}).join("")+
-      `<tr><td><b>Media classe</b></td><td class="mu" id="mp">${mp===null?"":fmt(mp)}</td><td class="v ${vc(mv)}" id="mv">${mv===null?"":fmt(mv)}</td>${hasD?'<td class="gap"></td><td></td><td></td>':""}</tr></table>`;
+      `</table><table class="stat"><tr><th>Classe</th><th>Punteggio</th><th>Voto</th></tr>`+
+      `<tr><td><b>Media</b></td><td id="mp">${mp===null?"":fmt(mp)}</td><td class="v ${vc(mv)}" id="mv">${mv===null?"":fmt(mv)}</td></tr>`+
+      `<tr><td><b>Mediana</b></td><td id="dp">${dpv===null?"":fmt(dpv)}</td><td class="v ${vc(dvv)}" id="dv">${dvv===null?"":fmt(dvv)}</td></tr></table>`;
   }
   h+=`<div class="row" style="margin-top:12px"><button id="addS" title="Aggiungi studente">${adding?"✕":"+"}</button>`+(adding?`<input id="newS" class="w" placeholder="Cognome e Nome" autocomplete="off">`:"")+`</div>`;
   m.innerHTML=h;if(adding){const i=$("newS");if(i)i.focus()}
@@ -313,8 +327,9 @@ document.addEventListener("click",e=>{
   else if(b.id==="thm"){tema={auto:"light",light:"dark",dark:"auto"}[tema];try{localStorage.setItem(THK,tema)}catch(e){}applyTema()}
   else if(b.id==="bkpick"){bkPick().then(ok=>{if(ok)setBk("Cartella di backup: "+BK.h.name)})}
   else if(b.dataset.rp){S.rp=b.dataset.rp;render()}
+  else if(b.id==="pvx"){pvClose()}
   else if(b.dataset.pdfadd){$("pdfIn").click()}
-  else if(b.dataset.pdfopen){const t=tst();kvGet(t.id,"pdf").then(r=>{if(!r||!r.blob){alert("Il PDF non è presente in questo browser. Rimuovilo e allegalo di nuovo.");return}window.open(URL.createObjectURL(r.blob),"_blank")}).catch(()=>alert("Impossibile aprire il PDF"))}
+  else if(b.dataset.pdfopen){const t=tst();kvGet(t.id,"pdf").then(r=>{if(!r||!r.blob){alert("Il PDF non è presente in questo browser. Rimuovilo e allegalo di nuovo.");return}pdfView(r.blob,t.pdf)}).catch(()=>alert("Impossibile aprire il PDF"))}
   else if(b.dataset.pdfrm){if(confirm("Rimuovere il PDF da questa verifica?")){const t=tst();kvDel(t.id,"pdf").catch(()=>{});t.pdf=null;render()}}
   else if(b.id==="undo"){undo()}
   else if(b.id==="redo"){redo()}
@@ -340,6 +355,7 @@ function inH(e){
   else if(el.dataset.s){t.scores[el.dataset.s]=el.value;save();refresh()}
 }
 document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&$("pv")){pvClose();return}
   if((e.key==="ArrowDown"||e.key==="ArrowUp")&&e.target.dataset&&(e.target.dataset.s!==undefined||e.target.dataset.d)){
     const q=e.target.dataset.d?`input[data-d="${e.target.dataset.d}"]`:"input[data-s]";
     const all=[...document.querySelectorAll(q)],n=all[all.indexOf(e.target)+(e.key==="ArrowDown"?1:-1)];
