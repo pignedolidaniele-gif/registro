@@ -122,6 +122,18 @@ const lastT=c=>{const a=sortedTests(c);return a.length?a[a.length-1].id:null};
 const testOpts=c=>sortedTests(c).map(x=>`<option value="${x.id}" ${x.id===S.test?"selected":""}>${esc(tl(c,x))}</option>`).join("");
 const tl=(c,t)=>t.title||"Verifica "+(c.tests.indexOf(t)+1);
 const dsaOpen=new Set();
+const gvOf=(g,sid,p)=>{if(!g||!g.calc||p===null)return null;const o=(g.dsaP&&g.dsaP[sid])||{};return voto({vmin:g.calc.vmin,vmax:g.calc.vmax,psuf:o.psuf??g.calc.psuf,pmax:o.pmax??g.calc.pmax},p)};
+function gvF(sid){
+  if(!fo||!fo.calc)return null;const p=num(fo.punti[sid]??"");if(p===null)return null;
+  const q=fo.par,o=(fo.dsap&&fo.dsap[sid])||{},x=cls().students.find(z=>z.id===sid),d=x&&x.dsa;
+  const ps=d?num(o.psuf??""):null,pm=d?num(o.pmax??""):null;
+  return voto({vmin:num(q.vmin),vmax:num(q.vmax),psuf:ps!==null?ps:num(q.psuf),pmax:pm!==null?pm:num(q.pmax)},p);
+}
+function gRef(){cls().students.forEach(x=>{const e=$("gv-"+x.id);if(!e)return;const v=gvF(x.id);e.textContent=v==null?"":fmt(v);e.className="v "+vc(v)})}
+function syncPh(){["psuf","pmax"].forEach(k=>document.querySelectorAll(`[data-fd="${k}"]`).forEach(i=>i.placeholder=fo.par[k]))}
+function gvRef(){const e=$("gvp");if(!e||!fo)return;const g=(cls().gruppi||[]).find(x=>x.id===fo.gid),v=gvOf(g,fo.sid,num(fo.punt??""));e.textContent=v==null?"—":fmt(v);e.className="chip r "+vc(v)}
+const strMap=o=>{const r={};Object.entries(o||{}).forEach(([k,v])=>r[k]=dvf(v));return r};
+const parDef=()=>({vmax:"10",vmin:"2",psuf:"60",pmax:"100"});
 function pvClose(){const o=$("pv");if(o){URL.revokeObjectURL(o.dataset.u);o.remove()}}
 function pdfView(blob,name){
   pvClose();const u=URL.createObjectURL(blob),o=document.createElement("div");o.id="pv";o.dataset.u=u;
@@ -245,11 +257,23 @@ function render(){
       const gg=F.mode==="gvoto"?G.find(x=>x.id===F.gid):null;
       const ttl=F.mode==="group"?(F.id?"Modifica valutazione di gruppo":"Valutazione di gruppo"):F.mode==="gvoto"?esc(gg?gg.title:"")+" · "+esc(nm):(F.mode==="edit"?"Modifica valutazione":"Nuova valutazione")+" · "+esc(nm);
       const inD=`<label>Data<input type="date" class="w" data-f="date" value="${esc(F.date)}"></label><label>Peso<input class="sm" data-f="peso" value="${esc(F.peso)}"></label>`;
-      const inV=`<label>Voto<input class="sm" data-f="voto" value="${esc(F.voto)}" ${vin}></label>`;
+      const calcG=F.mode==="gvoto"&&gg&&gg.calc;
+      const vq=calcG?gvOf(gg,F.sid,num(F.punt??"")):null;
+      const inV=calcG?`<label>Punteggio<input class="sm" data-f="punt" value="${esc(F.punt??"")}"></label><span>Voto <span class="chip r ${vc(vq)}" id="gvp">${vq==null?"—":fmt(vq)}</span></span>`
+        :`<label>Voto<input class="sm" data-f="voto" value="${esc(F.voto)}" ${vin}></label>`;
       const body=F.mode==="group"?`<label>Titolo<input data-f="title" style="width:200px" placeholder="es. Ricerca sul Rinascimento" value="${esc(F.title)}"></label>`+inD
         :F.mode==="gvoto"?inV:inD+`<label>Nota<input data-f="nota" style="width:240px" value="${esc(F.nota)}"></label>`+inV;
-      pan=`<div id="ov"><div class="pan"><b>${ttl}</b><div class="row" style="margin:0">${body}</div>`+
-        (F.mode==="group"?`<table><tr><th>Studente</th><th>Voto</th></tr>`+st.map(x=>`<tr><td>${esc(x.name)}</td><td><input class="sm" data-fv="${x.id}" value="${esc(F.voti[x.id]??"")}" ${vin}></td></tr>`).join("")+`</table>`:"")+
+      let gtab="";
+      if(F.mode==="group"){
+        const calc=!!F.calc,hasD=st.some(x=>x.dsa);
+        gtab=`<div class="row" style="margin:0"><button class="seg ${calc?"":"on"}" data-gm="direct">Voto diretto</button><button class="seg ${calc?"on":""}" data-gm="calc">Da punteggio</button></div>`+
+          (calc?`<div class="row" style="margin:0">`+[["vmax","Voto max"],["vmin","Voto min"],["psuf","Punteggio sufficienza"],["pmax","Punteggio max"]].map(([k,l])=>`<label>${l}<input data-fp="${k}" value="${esc(F.par[k])}"></label>`).join("")+`</div><span class="mu">Il voto si calcola dal punteggio (arrotondato al quarto). Chi non ha il punteggio resta senza voto.</span>`:"")+
+          (calc?`<table><tr><th>Studente</th><th>Punteggio</th><th>Voto</th>${hasD?'<th class="gap"></th><th>Pt sufficienza</th><th>Pt max</th>':""}</tr>`+st.map(x=>{const v=gvF(x.id),o=F.dsap[x.id]||{};
+              return `<tr><td>${esc(x.name)}${x.dsa?'<span class="dsa">DSA</span>':""}</td><td><input class="sm" data-fq="${x.id}" value="${esc(F.punti[x.id]??"")}"></td><td class="v ${vc(v)}" id="gv-${x.id}">${v==null?"":fmt(v)}</td>`+
+              (hasD?`<td class="gap"></td>`+(x.dsa?`<td><input class="sm" data-fd="psuf" data-sid="${x.id}" placeholder="${esc(F.par.psuf)}" value="${esc(o.psuf??"")}"></td><td><input class="sm" data-fd="pmax" data-sid="${x.id}" placeholder="${esc(F.par.pmax)}" value="${esc(o.pmax??"")}"></td>`:`<td></td><td></td>`):"")+`</tr>`}).join("")+`</table>`
+            :`<table><tr><th>Studente</th><th>Voto</th></tr>`+st.map(x=>`<tr><td>${esc(x.name)}</td><td><input class="sm" data-fv="${x.id}" value="${esc(F.voti[x.id]??"")}" ${vin}></td></tr>`).join("")+`</table>`);
+      }
+      pan=`<div id="ov"><div class="pan"><b>${ttl}</b><div class="row" style="margin:0">${body}</div>${gtab}`+
         `<div class="row" style="margin:0"><button id="saveO">Salva</button>${F.mode==="edit"||F.id||F.has?'<button id="delO">Elimina</button>':""}<button id="cancO">Chiudi</button></div></div></div>`;
     }
     const gh=G.length?`<th class="gap"></th>`+G.map(g=>`<th><button class="gh" data-g="${g.id}">${esc(g.title)}</button></th>`).join(""):"";
@@ -298,24 +322,37 @@ document.addEventListener("click",e=>{
   else if(b.id==="addT"){const t={id:uid(),title:"Verifica "+(cls().tests.length+1),date:new Date().toISOString().slice(0,10),weight:1,vmax:10,vmin:2,pmin:0,psuf:60,pmax:100,scores:{}};cls().tests.push(t);S.test=t.id;render()}
   else if(b.id==="delT"){if(confirm("Eliminare questa verifica?")){const c=cls();c.tests=c.tests.filter(t=>t.id!==S.test);S.test=lastT(c);render()}}
   else if(b.id==="addS"){adding=!adding;render()}
-  else if(b.dataset.rm){if(confirm("Rimuovere lo studente da tutta la classe?")){const c=cls();c.students=c.students.filter(s=>s.id!==b.dataset.rm);c.orali=(c.orali||[]).filter(r=>r.sid!==b.dataset.rm);(c.gruppi||[]).forEach(g=>delete g.voti[b.dataset.rm]);render()}}
+  else if(b.dataset.rm){if(confirm("Rimuovere lo studente da tutta la classe?")){const c=cls();c.students=c.students.filter(s=>s.id!==b.dataset.rm);c.orali=(c.orali||[]).filter(r=>r.sid!==b.dataset.rm);(c.gruppi||[]).forEach(g=>{delete g.voti[b.dataset.rm];if(g.punti)delete g.punti[b.dataset.rm]});render()}}
   else if(b.dataset.dsa){const st=cls().students.find(x=>x.id===b.dataset.dsa);st.dsa=!st.dsa;render()}
   else if(b.dataset.tab){S.tab=b.dataset.tab;adding=false;fo=null;render()}
   else if(b.dataset.addo){fo={mode:"single",sid:b.dataset.addo,date:today(),peso:"1",nota:"",voto:""};render()}
-  else if(b.id==="openG"){fo={mode:"group",title:"",date:today(),peso:"1",voti:{}};render()}
+  else if(b.id==="openG"){fo={mode:"group",title:"",date:today(),peso:"1",voti:{},calc:false,par:parDef(),punti:{},dsap:{}};render()}
   else if(b.dataset.eo){const r=(cls().orali||[]).find(x=>x.id===b.dataset.eo);if(r){fo={mode:"edit",id:r.id,sid:r.sid,date:r.date||"",peso:dvf(r.peso),nota:r.nota||"",voto:r.voto==null?"":fmt(r.voto)};render()}}
-  else if(b.dataset.gv){const [gid,sid]=b.dataset.gv.split(":"),g=(cls().gruppi||[]).find(x=>x.id===gid);if(g){fo={mode:"gvoto",gid,sid,has:g.voti[sid]!=null,voto:g.voti[sid]==null?"":fmt(g.voti[sid])};render()}}
-  else if(b.dataset.g){const g=(cls().gruppi||[]).find(x=>x.id===b.dataset.g);if(g){const voti={};Object.entries(g.voti).forEach(([k,v])=>voti[k]=fmt(v));fo={mode:"group",id:g.id,title:g.title,date:g.date||"",peso:dvf(g.peso),voti};render()}}
+  else if(b.dataset.gv){const [gid,sid]=b.dataset.gv.split(":"),g=(cls().gruppi||[]).find(x=>x.id===gid);if(g){fo={mode:"gvoto",gid,sid,has:g.voti[sid]!=null,voto:g.voti[sid]==null?"":fmt(g.voti[sid]),punt:g.punti&&g.punti[sid]!=null?dvf(g.punti[sid]):""};render()}}
+  else if(b.dataset.g){const g=(cls().gruppi||[]).find(x=>x.id===b.dataset.g);if(g){const voti={};Object.entries(g.voti).forEach(([k,v])=>voti[k]=fmt(v));fo={mode:"group",id:g.id,title:g.title,date:g.date||"",peso:dvf(g.peso),voti,calc:!!g.calc,par:g.calc?strMap(g.calc):parDef(),punti:strMap(g.punti),dsap:Object.fromEntries(Object.entries(g.dsaP||{}).map(([k,v])=>[k,{psuf:dvf(v.psuf),pmax:dvf(v.pmax)}]))};render()}}
+  else if(b.dataset.gm){fo.calc=b.dataset.gm==="calc";render()}
   else if(b.id==="cancO"){fo=null;render()}
-  else if(b.id==="delO"){if(confirm("Eliminare questa valutazione?")){const c=cls();if(fo.mode==="group")c.gruppi=c.gruppi.filter(x=>x.id!==fo.id);else if(fo.mode==="gvoto")delete c.gruppi.find(x=>x.id===fo.gid).voti[fo.sid];else c.orali=c.orali.filter(x=>x.id!==fo.id);fo=null;render()}}
+  else if(b.id==="delO"){if(confirm("Eliminare questa valutazione?")){const c=cls();if(fo.mode==="group")c.gruppi=c.gruppi.filter(x=>x.id!==fo.id);else if(fo.mode==="gvoto"){const g=c.gruppi.find(x=>x.id===fo.gid);delete g.voti[fo.sid];if(g.punti)delete g.punti[fo.sid]}else c.orali=c.orali.filter(x=>x.id!==fo.id);fo=null;render()}}
   else if(b.id==="saveO"){const c=cls(),F=fo;c.orali=c.orali||[];c.gruppi=c.gruppi||[];
     const base=()=>({date:F.date,peso:num(F.peso)??1});
     if(F.mode==="edit"){const r=c.orali.find(x=>x.id===F.id),v=num(F.voto);if(!r||v===null){alert("Inserisci il voto");return}Object.assign(r,base(),{nota:F.nota,voto:snap(v)})}
-    else if(F.mode==="gvoto"){const g=c.gruppi.find(x=>x.id===F.gid),v=num(F.voto);if(!g||v===null){alert("Inserisci il voto");return}g.voti[F.sid]=snap(v)}
+    else if(F.mode==="gvoto"){const g=c.gruppi.find(x=>x.id===F.gid);if(!g)return;
+      if(g.calc){const p=num(F.punt??""),v=gvOf(g,F.sid,p);if(p===null||v===null){alert("Inserisci il punteggio");return}(g.punti=g.punti||{})[F.sid]=p;g.voti[F.sid]=v}
+      else{const v=num(F.voto);if(v===null){alert("Inserisci il voto");return}g.voti[F.sid]=snap(v)}}
     else if(F.mode==="single"){const v=num(F.voto);if(v===null){alert("Inserisci il voto");return}c.orali.push({id:uid(),sid:F.sid,voto:snap(v),nota:F.nota,...base()})}
-    else{const voti={};Object.entries(F.voti).forEach(([sid,x])=>{const v=num(x);if(v!==null)voti[sid]=snap(v)});
-      if(!Object.keys(voti).length){alert("Inserisci almeno un voto");return}
-      const d={title:F.title.trim()||"Valutazione",voti,...base()};
+    else{const voti={};let extra={calc:null,punti:null,dsaP:null};
+      if(F.calc){
+        const q=F.par,cp={vmax:num(q.vmax),vmin:num(q.vmin),psuf:num(q.psuf),pmax:num(q.pmax)};
+        if(Object.values(cp).some(x=>x===null)){alert("Compila i parametri: voto max, voto min, punteggio di sufficienza e punteggio max");return}
+        const punti={},dsaP={};
+        c.students.forEach(x=>{const p=num(F.punti[x.id]??"");if(p===null)return;punti[x.id]=p;
+          if(x.dsa){const o=F.dsap[x.id]||{},ps=num(o.psuf??""),pm=num(o.pmax??"");if(ps!==null||pm!==null)dsaP[x.id]={psuf:ps,pmax:pm}}});
+        const tmp={calc:cp,dsaP};
+        Object.keys(punti).forEach(sid=>{const v=gvOf(tmp,sid,punti[sid]);if(v!==null)voti[sid]=v});
+        extra={calc:cp,punti,dsaP};
+      }else Object.entries(F.voti).forEach(([sid,x])=>{const v=num(x);if(v!==null)voti[sid]=snap(v)});
+      if(!Object.keys(voti).length){alert(F.calc?"Inserisci almeno un punteggio":"Inserisci almeno un voto");return}
+      const d={title:F.title.trim()||"Valutazione",voti,...extra,...base()};
       if(F.id)Object.assign(c.gruppi.find(x=>x.id===F.id),d);else c.gruppi.push({id:uid(),...d})}
     fo=null;render()}
   else if(b.dataset.st){stu=null;S.test=b.dataset.st;S.tab="scritte";adding=false;fo=null;render()}
@@ -346,7 +383,10 @@ document.addEventListener("change",e=>{
 document.addEventListener("input",e=>{H.in=true;try{inH(e)}finally{H.in=false}});
 function inH(e){
   const T=e.target;
-  if(T.dataset.f){fo[T.dataset.f]=T.value;if(T.dataset.f==="voto")sgShow(T);return}
+  if(T.dataset.fp){fo.par[T.dataset.fp]=T.value;gRef();syncPh();return}
+  if(T.dataset.fq){fo.punti[T.dataset.fq]=T.value;gRef();return}
+  if(T.dataset.fd){const o=fo.dsap[T.dataset.sid]=fo.dsap[T.dataset.sid]||{};o[T.dataset.fd]=T.value;gRef();return}
+  if(T.dataset.f){fo[T.dataset.f]=T.value;if(T.dataset.f==="voto")sgShow(T);if(T.dataset.f==="punt")gvRef();return}
   if(T.dataset.fv){fo.voti[T.dataset.fv]=T.value;sgShow(T);return}
   const el=e.target,t=tst();if(!t)return;
   if(el.dataset.k){const k=el.dataset.k,txt=["title","date"].includes(k);t[k]=txt?el.value:num(el.value);save();if(k==="title"||k==="date")titleLive(t);
@@ -356,8 +396,8 @@ function inH(e){
 }
 document.addEventListener("keydown",e=>{
   if(e.key==="Escape"&&$("pv")){pvClose();return}
-  if((e.key==="ArrowDown"||e.key==="ArrowUp")&&e.target.dataset&&(e.target.dataset.s!==undefined||e.target.dataset.d)){
-    const q=e.target.dataset.d?`input[data-d="${e.target.dataset.d}"]`:"input[data-s]";
+  if((e.key==="ArrowDown"||e.key==="ArrowUp")&&e.target.dataset&&(e.target.dataset.s!==undefined||e.target.dataset.d||e.target.dataset.fq!==undefined)){
+    const q=e.target.dataset.fq!==undefined?"input[data-fq]":e.target.dataset.d?`input[data-d="${e.target.dataset.d}"]`:"input[data-s]";
     const all=[...document.querySelectorAll(q)],n=all[all.indexOf(e.target)+(e.key==="ArrowDown"?1:-1)];
     e.preventDefault();if(n){n.focus();n.select()}return}
   if(e.key==="Escape"&&$("tasNo")){$("tasNo").click();return}
@@ -369,6 +409,7 @@ document.addEventListener("keydown",e=>{
     else if(e.key==="Enter"){const t=e.target;
       if(it.length&&sg.i>=0){t.value=it[sg.i].dataset.sgv;t.dispatchEvent(new Event("input",{bubbles:true}));sgHide()}
       if(t.dataset.fv){const all=[...document.querySelectorAll("[data-fv]")],i=all.indexOf(t);t.dispatchEvent(new Event("change",{bubbles:true}));(all[i+1]||$("saveO")).focus()}
+      else if(t.dataset.fq!==undefined){const all=[...document.querySelectorAll("[data-fq]")],i=all.indexOf(t);(all[i+1]||$("saveO")).focus()}
       else if(t.dataset.f&&t.dataset.f!=="sid"){t.dispatchEvent(new Event("change",{bubbles:true}));$("saveO").click()}}
     return}
   if(e.target.id!=="newS")return;
@@ -388,9 +429,9 @@ S.classes.forEach(c=>c.tests.forEach(t=>{if(t.dsaPsuf!=null||t.dsaPmax!=null){t.
 document.addEventListener("mouseover",e=>{
   const ch=e.target.closest&&e.target.closest("[data-eo],[data-g],[data-gv]");if(!ch)return;
   clearTimeout(tipT);const x=e.clientX,y=e.clientY;
-  tipT=setTimeout(()=>{const gg=ch.dataset.g||(ch.dataset.gv||"").split(":")[0],r=gg?(cls().gruppi||[]).find(z=>z.id===gg):(cls().orali||[]).find(z=>z.id===ch.dataset.eo);if(!r)return;
+  tipT=setTimeout(()=>{const sidg=(ch.dataset.gv||"").split(":")[1],gg=ch.dataset.g||(ch.dataset.gv||"").split(":")[0],r=gg?(cls().gruppi||[]).find(z=>z.id===gg):(cls().orali||[]).find(z=>z.id===ch.dataset.eo);if(!r)return;
     const o=$("tip");if(o)o.remove();const d=document.createElement("div");d.id="tip";d.style.left=x+"px";d.style.top=(y+16)+"px";
-    d.innerHTML=`<b>${r.date?dIT(r.date):"senza data"}</b><br>Peso: ${dvf(r.peso)||"1"}${gg?"<br>"+esc(r.title):(r.nota?"<br>"+esc(r.nota):"")}`;document.body.appendChild(d)},1000);
+    d.innerHTML=`<b>${r.date?dIT(r.date):"senza data"}</b><br>Peso: ${dvf(r.peso)||"1"}${gg?"<br>"+esc(r.title)+(r.punti&&sidg&&r.punti[sidg]!=null?"<br>Punteggio: "+dvf(r.punti[sidg]):""):(r.nota?"<br>"+esc(r.nota):"")}`;document.body.appendChild(d)},1000);
 });
 document.addEventListener("mouseout",e=>{if(e.target.closest&&e.target.closest("[data-eo],[data-g],[data-gv]")){clearTimeout(tipT);const d=$("tip");if(d)d.remove()}});
 const THK="registro-tema";let tema="auto";try{tema=localStorage.getItem(THK)||"auto"}catch(e){}
